@@ -97,8 +97,7 @@ func testFormatNoDiff(t *testing.T, path string) {
 					expectedPath := strings.Replace(formattedFile.Path(), ".proto", ".golden", 1)
 					expectedData, err := storage.ReadPath(ctx, bucket, expectedPath)
 					require.NoError(t, err)
-					fileDiff, err := diff.Diff(ctx, expectedData, formattedData, expectedPath, formattedFile.Path()+" (formatted)")
-					require.NoError(t, err)
+					fileDiff := diff.Diff(expectedData, formattedData, expectedPath, formattedFile.Path()+" (formatted)")
 					require.Empty(t, string(fileDiff))
 					return nil
 				},
@@ -159,8 +158,7 @@ func testDeprecateNoDiff(t *testing.T, name string, path string, deprecatePrefix
 					expectedPath := strings.Replace(formattedFile.Path(), ".proto", ".golden", 1)
 					expectedData, err := storage.ReadPath(ctx, bucket, expectedPath)
 					require.NoError(t, err)
-					fileDiff, err := diff.Diff(ctx, expectedData, formattedData, expectedPath, formattedFile.Path()+" (formatted)")
-					require.NoError(t, err)
+					fileDiff := diff.Diff(expectedData, formattedData, expectedPath, formattedFile.Path()+" (formatted)")
 					require.Empty(t, string(fileDiff), "formatted output differs from golden file for %s", formattedFile.Path())
 					return nil
 				},

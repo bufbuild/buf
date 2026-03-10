@@ -175,11 +175,7 @@ func DiffFileDescriptorSetsWire(
 	if err != nil {
 		return "", err
 	}
-	output, err := diff.Diff(ctx, oneData, twoData, oneName, twoName)
-	if err != nil {
-		return "", err
-	}
-	return string(output), nil
+	return string(diff.Diff(oneData, twoData, oneName, twoName)), nil
 }
 
 // DiffFileDescriptorSetsJSON diffs the two FileDescriptorSets using JSON.
@@ -206,11 +202,7 @@ func DiffFileDescriptorSetsJSON(
 	if err != nil {
 		return "", err
 	}
-	output, err := diff.Diff(ctx, oneData, twoData, oneName, twoName)
-	if err != nil {
-		return "", err
-	}
-	return string(output), nil
+	return string(diff.Diff(oneData, twoData, oneName, twoName)), nil
 }
 
 // DiffFileDescriptorSetsCompare diffs the two FileDescriptorSets using the cmp package.

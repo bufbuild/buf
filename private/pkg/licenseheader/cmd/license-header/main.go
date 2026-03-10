@@ -150,16 +150,12 @@ func run(ctx context.Context, container app.Container, flags *flags) error {
 		}
 		if !bytes.Equal(data, modifiedData) {
 			if flags.Diff {
-				diffData, err := diff.Diff(
-					ctx,
+				diffData := diff.Diff(
 					data,
 					modifiedData,
 					filename,
 					filename,
 				)
-				if err != nil {
-					return err
-				}
 				if len(diffData) > 0 {
 					if _, err := os.Stdout.Write(diffData); err != nil {
 						return err

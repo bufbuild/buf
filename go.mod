@@ -50,6 +50,7 @@ require (
 	google.golang.org/protobuf v1.37.0-rc.1
 	mvdan.cc/xurls/v2 v2.7.0
 	pluginrpc.com/pluginrpc v0.6.0
+	znkr.io/diff v1.1.4
 )
 
 require (

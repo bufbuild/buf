@@ -1039,7 +1039,6 @@ func RunTestSuite(
 			t.Context(),
 			readBucketA,
 			readBucketB,
-			storage.DiffWithSuppressTimestamps(),
 			storage.DiffWithExternalPaths(),
 			storage.DiffWithExternalPathPrefixes(
 				externalPathPrefixA,

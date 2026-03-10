@@ -35,13 +35,6 @@ func DiffWithSuppressCommands() DiffOption {
 	}
 }
 
-// DiffWithSuppressTimestamps returns a new DiffOption that suppresses printing of timestamps.
-func DiffWithSuppressTimestamps() DiffOption {
-	return func(diffOptions *diffOptions) {
-		diffOptions.suppressTimestamps = true
-	}
-}
-
 // DiffWithExternalPaths returns a new DiffOption that prints diffs with external paths
 // instead of paths.
 func DiffWithExternalPaths() DiffOption {
@@ -208,17 +201,13 @@ func DiffWithFilenames(
 			oneData = transform("one", oneDiffPath, oneData)
 			twoData = transform("two", twoDiffPath, twoData)
 		}
-		diffData, err := diff.Diff(
-			ctx,
+		diffData := diff.Diff(
 			oneData,
 			twoData,
 			oneDiffPath,
 			twoDiffPath,
 			diffOptions.toDiffPackageOptions()...,
 		)
-		if err != nil {
-			return nil, err
-		}
 		if len(diffData) > 0 {
 			if _, err := writer.Write(diffData); err != nil {
 				return nil, err
@@ -250,17 +239,13 @@ func DiffWithFilenames(
 			if err != nil {
 				return nil, err
 			}
-			diffData, err := diff.Diff(
-				ctx,
+			diffData := diff.Diff(
 				nil,
 				twoData,
 				oneDiffPath,
 				twoDiffPath,
 				diffOptions.toDiffPackageOptions()...,
 			)
-			if err != nil {
-				return nil, err
-			}
 			if len(diffData) > 0 {
 				if _, err := writer.Write(diffData); err != nil {
 					return nil, err
@@ -322,7 +307,6 @@ func getDiffPathForNotFound(
 
 type diffOptions struct {
 	suppressCommands      bool
-	suppressTimestamps    bool
 	externalPaths         bool
 	oneExternalPathPrefix string
 	twoExternalPathPrefix string
@@ -337,9 +321,6 @@ func (d *diffOptions) toDiffPackageOptions() []diff.DiffOption {
 	var diffPackageOptions []diff.DiffOption
 	if d.suppressCommands {
 		diffPackageOptions = append(diffPackageOptions, diff.DiffWithSuppressCommands())
-	}
-	if d.suppressTimestamps {
-		diffPackageOptions = append(diffPackageOptions, diff.DiffWithSuppressTimestamps())
 	}
 	return diffPackageOptions
 }
