@@ -15,6 +15,7 @@
 package buflsp_test
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"path/filepath"
@@ -75,6 +76,120 @@ func TestFormatting(t *testing.T) {
 			require.NoError(t, err)
 			expectedFormatted := getExpectedFormattedContent(t, ctx, testProtoPath)
 			assert.Equal(t, expectedFormatted, applyTextEdits(t, string(original), textEdits))
+		})
+	}
+}
+
+func TestRangeFormatting(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+
+	formatNested := strings.NewReplacer(
+		"      string nested_field = 1;\n        uint32 nested_number = 2;\n",
+		"    string nested_field = 1;\n    uint32 nested_number = 2;\n",
+	)
+	formatStatus := strings.NewReplacer("      STATUS_ACTIVE = 1;\n", "    STATUS_ACTIVE = 1;\n")
+	// Sorting the imports of moved_import.proto is an insertion and a
+	// deletion, which apply together or not at all.
+	sortImports := strings.NewReplacer(
+		"import \"acme/v1/zeta.proto\";\nimport \"acme/v1/alpha.proto\";\n",
+		"import \"acme/v1/alpha.proto\";\nimport \"acme/v1/zeta.proto\";\n",
+	)
+	// Formatting the field changes only whitespace, inside the line as well as
+	// before it, so it applies without the move.
+	formatField := strings.NewReplacer("      string a=1;\n", "  string a = 1;\n")
+
+	tests := []struct {
+		name      string
+		file      string // In testdata/format; nested.proto if empty.
+		selection protocol.Range
+		formats   []*strings.Replacer
+		edits     int  // The number of edits, if not one per format.
+		wholeFile bool // Whether formats are all that formatting the file does.
+	}{
+		{
+			name:      "nested_message",
+			selection: protocol.Range{Start: protocol.Position{Line: 7}, End: protocol.Position{Line: 11}},
+			formats:   []*strings.Replacer{formatNested},
+		},
+		{
+			name:      "single_line",
+			selection: protocol.Range{Start: protocol.Position{Line: 16}, End: protocol.Position{Line: 16, Character: 10}},
+			formats:   []*strings.Replacer{formatStatus},
+		},
+		{
+			name:      "cursor_formats_whole_change",
+			selection: protocol.Range{Start: protocol.Position{Line: 9, Character: 4}, End: protocol.Position{Line: 9, Character: 4}},
+			formats:   []*strings.Replacer{formatNested},
+		},
+		{
+			name:      "line_after_change",
+			selection: protocol.Range{Start: protocol.Position{Line: 10}, End: protocol.Position{Line: 10, Character: 3}},
+		},
+		{
+			name:      "formatted_lines",
+			selection: protocol.Range{Start: protocol.Position{Line: 4}, End: protocol.Position{Line: 7}},
+		},
+		{
+			name:      "whole_file",
+			selection: protocol.Range{End: protocol.Position{Line: 21}},
+			formats:   []*strings.Replacer{formatNested, formatStatus},
+			wholeFile: true,
+		},
+		{
+			name:      "moved_import_deletion",
+			file:      "moved_import.proto",
+			selection: protocol.Range{Start: protocol.Position{Line: 5}, End: protocol.Position{Line: 5, Character: 10}},
+			formats:   []*strings.Replacer{sortImports},
+			edits:     2,
+		},
+		{
+			name:      "moved_import_insertion",
+			file:      "moved_import.proto",
+			selection: protocol.Range{Start: protocol.Position{Line: 4}, End: protocol.Position{Line: 4, Character: 10}},
+			formats:   []*strings.Replacer{sortImports},
+			edits:     2,
+		},
+		{
+			name:      "whitespace_beside_move",
+			file:      "moved_import.proto",
+			selection: protocol.Range{Start: protocol.Position{Line: 8}, End: protocol.Position{Line: 8, Character: 10}},
+			formats:   []*strings.Replacer{formatField},
+		},
+		{
+			name:      "whole_file_with_move",
+			file:      "moved_import.proto",
+			selection: protocol.Range{End: protocol.Position{Line: 10}},
+			formats:   []*strings.Replacer{sortImports, formatField},
+			edits:     3,
+			wholeFile: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			file := cmp.Or(tt.file, "nested.proto")
+			testProtoPath, err := filepath.Abs(filepath.Join("testdata/format", file))
+			require.NoError(t, err)
+			original, err := os.ReadFile(testProtoPath)
+			require.NoError(t, err)
+			clientJSONConn, testURI := setupLSPServer(t, testProtoPath)
+			var textEdits []protocol.TextEdit
+			_, err = clientJSONConn.Call(ctx, protocol.MethodTextDocumentRangeFormatting, protocol.DocumentRangeFormattingParams{
+				TextDocument: protocol.TextDocumentIdentifier{URI: testURI},
+				Range:        tt.selection,
+			}, &textEdits)
+			require.NoError(t, err)
+			expected := string(original)
+			for _, format := range tt.formats {
+				expected = format.Replace(expected)
+			}
+			assert.Len(t, textEdits, cmp.Or(tt.edits, len(tt.formats)))
+			assert.Equal(t, expected, applyTextEdits(t, string(original), textEdits))
+			if tt.wholeFile {
+				assert.Equal(t, getExpectedFormattedContent(t, ctx, testProtoPath), expected)
+			}
 		})
 	}
 }

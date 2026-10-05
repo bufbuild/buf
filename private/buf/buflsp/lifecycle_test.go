@@ -118,6 +118,12 @@ func TestFormattingNonFileURI(t *testing.T) {
 	}, &edits)
 	require.NoError(t, err)
 	require.Empty(t, edits)
+	_, err = clientJSONConn.Call(ctx, protocol.MethodTextDocumentRangeFormatting, &protocol.DocumentRangeFormattingParams{
+		TextDocument: protocol.TextDocumentIdentifier{URI: nonFileURI},
+		Range:        protocol.Range{End: protocol.Position{Line: 1}},
+	}, &edits)
+	require.NoError(t, err)
+	require.Empty(t, edits)
 }
 
 func TestClientDisconnectCancelsRequests(t *testing.T) {

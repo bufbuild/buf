@@ -132,12 +132,13 @@ func (s *server) Initialize(
 				ResolveProvider:   new(true),
 				TriggerCharacters: []string{".", "\"", "/"},
 			},
-			DefinitionProvider:         &protocol.DefinitionOptions{},
-			TypeDefinitionProvider:     &protocol.TypeDefinitionOptions{},
-			DocumentFormattingProvider: protocol.Boolean(true),
-			DocumentHighlightProvider:  protocol.Boolean(true),
-			HoverProvider:              protocol.Boolean(true),
-			ReferencesProvider:         &protocol.ReferenceOptions{},
+			DefinitionProvider:              &protocol.DefinitionOptions{},
+			TypeDefinitionProvider:          &protocol.TypeDefinitionOptions{},
+			DocumentFormattingProvider:      protocol.Boolean(true),
+			DocumentRangeFormattingProvider: protocol.Boolean(true),
+			DocumentHighlightProvider:       protocol.Boolean(true),
+			HoverProvider:                   protocol.Boolean(true),
+			ReferencesProvider:              &protocol.ReferenceOptions{},
 			RenameProvider: &protocol.RenameOptions{
 				PrepareProvider: new(true),
 			},
@@ -320,19 +321,43 @@ func (s *server) Formatting(
 	ctx context.Context,
 	params *protocol.DocumentFormattingParams,
 ) ([]protocol.TextEdit, error) {
-	if !params.TextDocument.URI.IsFile() {
+	edits, err := s.formattingEdits(params.TextDocument.URI)
+	if err != nil {
+		return nil, err
+	}
+	return xslices.Map(edits, func(edit formattingEdit) protocol.TextEdit { return edit.TextEdit }), nil
+}
+
+// RangeFormatting is called whenever the user requests formatting of a range.
+//
+// It formats the whole file and returns the edits that intersect the range;
+// see [rangeFormattingEdits].
+func (s *server) RangeFormatting(
+	ctx context.Context,
+	params *protocol.DocumentRangeFormattingParams,
+) ([]protocol.TextEdit, error) {
+	edits, err := s.formattingEdits(params.TextDocument.URI)
+	if err != nil {
+		return nil, err
+	}
+	return rangeFormattingEdits(edits, params.Range), nil
+}
+
+// formattingEdits returns the edits that format the open file at fileURI, or
+// none if it is not a .proto file on disk.
+func (s *server) formattingEdits(fileURI uri.URI) ([]formattingEdit, error) {
+	if !fileURI.IsFile() {
 		return nil, nil
 	}
-	if isBufYAMLURI(params.TextDocument.URI) || isBufGenYAMLURI(params.TextDocument.URI) ||
-		isBufPolicyYAMLURI(params.TextDocument.URI) || isBufLockURI(params.TextDocument.URI) {
+	if isBufYAMLURI(fileURI) || isBufGenYAMLURI(fileURI) || isBufPolicyYAMLURI(fileURI) || isBufLockURI(fileURI) {
 		return nil, nil
 	}
-	file := s.fileManager.Get(params.TextDocument.URI)
+	file := s.fileManager.Get(fileURI)
 	if file == nil {
 		// Format for a file we don't know about? Seems bad!
-		return nil, fmt.Errorf("received formatting request for file that was not open: %q", params.TextDocument.URI)
+		return nil, fmt.Errorf("received formatting request for file that was not open: %q", fileURI)
 	}
-	return formattingEdits(file)
+	return formatFileEdits(file)
 }
 
 // DidClose is called whenever the client closes a document.
