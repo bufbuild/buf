@@ -21,16 +21,11 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"unicode/utf16"
 
 	celpv "buf.build/go/protovalidate/cel"
 	"buf.build/go/standard/xlog/xslog"
 	"buf.build/go/standard/xslices"
 	"cel.dev/cel-go/cel"
-	"github.com/bufbuild/buf/private/buf/bufformat"
-	"github.com/bufbuild/protocompile/experimental/parser"
-	"github.com/bufbuild/protocompile/experimental/report"
-	"github.com/bufbuild/protocompile/experimental/source"
 	"go.lsp.dev/protocol"
 	"go.lsp.dev/uri"
 	"mvdan.cc/xurls/v2"
@@ -335,49 +330,9 @@ func (s *server) Formatting(
 	file := s.fileManager.Get(params.TextDocument.URI)
 	if file == nil {
 		// Format for a file we don't know about? Seems bad!
-		return nil, fmt.Errorf("received update for file that was not open: %q", params.TextDocument.URI)
+		return nil, fmt.Errorf("received formatting request for file that was not open: %q", params.TextDocument.URI)
 	}
-	// We only use the diagnostic count to decide whether to fail, so suppress
-	// warnings at the source rather than generating them just to ignore.
-	r := &report.Report{Options: report.Options{SuppressWarnings: true}}
-	parsed, ok := parser.Parse(
-		file.uri.FsPath(),
-		source.NewFile(file.uri.FsPath(), file.file.Text()),
-		r,
-	)
-	if !ok {
-		return nil, fmt.Errorf("cannot format file: %d parse error(s)", len(r.Diagnostics))
-	}
-	var out strings.Builder
-	if err := bufformat.FormatFile(&out, parsed); err != nil {
-		return nil, fmt.Errorf("format failed: %w", err)
-	}
-	newText := out.String()
-	if newText == file.file.Text() {
-		return nil, nil
-	}
-
-	// Calculate the end location for the file range.
-	endLine := strings.Count(file.file.Text(), "\n")
-	endCharacter := 0
-	for _, char := range file.file.Text()[strings.LastIndexByte(file.file.Text(), '\n')+1:] {
-		endCharacter += utf16.RuneLen(char)
-	}
-	return []protocol.TextEdit{
-		{
-			Range: protocol.Range{
-				Start: protocol.Position{
-					Line:      0,
-					Character: 0,
-				},
-				End: protocol.Position{
-					Line:      uint32(endLine),
-					Character: uint32(endCharacter),
-				},
-			},
-			NewText: newText,
-		},
-	}, nil
+	return formattingEdits(file)
 }
 
 // DidClose is called whenever the client closes a document.

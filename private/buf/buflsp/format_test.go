@@ -16,8 +16,11 @@ package buflsp_test
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/bufbuild/buf/private/buf/bufformat"
 	"github.com/bufbuild/buf/private/pkg/storage"
@@ -35,20 +38,22 @@ func TestFormatting(t *testing.T) {
 	tests := []struct {
 		name           string
 		protoFile      string
-		expectEdits    bool
 		expectNumEdits int
 	}{
 		{
 			name:           "format_unformatted_file",
 			protoFile:      "unformatted.proto",
-			expectEdits:    true,
-			expectNumEdits: 1,
+			expectNumEdits: 8,
 		},
 		{
 			name:           "format_already_formatted_file",
 			protoFile:      "formatted.proto",
-			expectEdits:    false,
 			expectNumEdits: 0,
+		},
+		{
+			name:           "format_unicode_no_trailing_newline",
+			protoFile:      "unicode_no_trailing_newline.proto",
+			expectNumEdits: 1,
 		},
 	}
 
@@ -66,12 +71,10 @@ func TestFormatting(t *testing.T) {
 			}, &textEdits)
 			require.NoError(t, formatErr)
 			assert.Len(t, textEdits, tt.expectNumEdits)
-			if tt.expectEdits {
-				expectedFormatted := getExpectedFormattedContent(t, ctx, testProtoPath)
-				assert.Equal(t, expectedFormatted, textEdits[0].NewText)
-				assert.Equal(t, uint32(0), textEdits[0].Range.Start.Line)
-				assert.Equal(t, uint32(0), textEdits[0].Range.Start.Character)
-			}
+			original, err := os.ReadFile(testProtoPath)
+			require.NoError(t, err)
+			expectedFormatted := getExpectedFormattedContent(t, ctx, testProtoPath)
+			assert.Equal(t, expectedFormatted, applyTextEdits(t, string(original), textEdits))
 		})
 	}
 }
@@ -86,4 +89,40 @@ func getExpectedFormattedContent(t *testing.T, ctx context.Context, protoPath st
 	formatted, err := storage.ReadPath(ctx, formattedBucket, filepath.Base(protoPath))
 	require.NoError(t, err)
 	return string(formatted)
+}
+
+// applyTextEdits applies non-overlapping edits, whose positions are in UTF-16
+// code units, to text.
+func applyTextEdits(t *testing.T, text string, edits []protocol.TextEdit) string {
+	t.Helper()
+	offset := func(position protocol.Position) int {
+		lineStart := 0
+		for range position.Line {
+			index := strings.IndexByte(text[lineStart:], '\n')
+			require.NotEqual(t, -1, index, "line %d is past the end of the text", position.Line)
+			lineStart += index + 1
+		}
+		character := int(position.Character)
+		units := 0
+		for i, r := range text[lineStart:] {
+			if units == character {
+				return lineStart + i
+			}
+			require.NotEqual(t, '\n', r, "character %d is past the end of line %d", position.Character, position.Line)
+			units += utf16.RuneLen(r)
+		}
+		require.Equal(t, character, units, "character %d is past the end of the text", position.Character)
+		return len(text)
+	}
+	var builder strings.Builder
+	previousEnd := 0
+	for _, edit := range edits {
+		start, end := offset(edit.Range.Start), offset(edit.Range.End)
+		require.GreaterOrEqual(t, start, previousEnd, "edits overlap or are out of order")
+		builder.WriteString(text[previousEnd:start])
+		builder.WriteString(edit.NewText)
+		previousEnd = end
+	}
+	builder.WriteString(text[previousEnd:])
+	return builder.String()
 }

@@ -1,0 +1,8 @@
+syntax = "proto3";
+
+package example.v1;
+
+// Grüße 🎉 from the formatter.
+message   Unicode   {
+      string   name = 1;
+}   // 🎉 done
