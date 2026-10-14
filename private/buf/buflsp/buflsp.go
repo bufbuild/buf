@@ -21,6 +21,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 
@@ -251,13 +252,20 @@ func (l *lsp) newHandler() (jsonrpc2.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	actual := protocol.ServerHandler(server, jsonrpc2.MethodNotFoundHandler)
+	return l.wrapHandler(protocol.ServerHandler(server, jsonrpc2.MethodNotFoundHandler)), nil
+}
+
+// wrapHandler wraps actual so that each request is handled in turn on a goroutine of its
+// own, under the server's lock, with logging, and with a panic answered as an internal error
+// rather than failing the connection.
+func (l *lsp) wrapHandler(actual jsonrpc2.Handler) jsonrpc2.Handler {
 	// [protocol.CancelHandler] intercepts $/cancelRequest notifications from the client and
 	// cancels the context of the matching in-flight request. It must wrap orderedAsyncHandler
 	// so that cancellation is processed on the read loop, even while other messages are
 	// queued, and the cancellable context is the one running inside each spawned goroutine.
-	handler := protocol.CancelHandler(orderedAsyncHandler(func(ctx context.Context, req *jsonrpc2.Request) (any, error) {
+	handler := protocol.CancelHandler(orderedAsyncHandler(func(ctx context.Context, req *jsonrpc2.Request) (result any, err error) {
 		method := req.Method()
+		defer l.recoverPanic(method, &result, &err)
 		l.logger.Debug(
 			"handling request",
 			slog.String("method", method),
@@ -267,20 +275,14 @@ func (l *lsp) newHandler() (jsonrpc2.Handler, error) {
 			slog.String("method", method),
 		)()
 
-		var (
-			result any
-			err    error
-		)
 		if method != protocol.MethodInitialize && l.initParams.Load() == nil {
 			// Verify that the server has been initialized if this isn't the initialization
 			// request.
-			err = fmt.Errorf("the first call to the server must be the %q method", protocol.MethodInitialize)
-		} else {
-			l.lock.Lock()
-			result, err = actual(ctx, req)
-			l.lock.Unlock()
+			return nil, fmt.Errorf("the first call to the server must be the %q method", protocol.MethodInitialize)
 		}
-		return result, err
+		l.lock.Lock()
+		defer l.lock.Unlock()
+		return actual(ctx, req)
 	}))
 	return func(ctx context.Context, req *jsonrpc2.Request) (any, error) {
 		result, err := handler(ctx, req)
@@ -295,5 +297,24 @@ func (l *lsp) newHandler() (jsonrpc2.Handler, error) {
 			return nil, nil
 		}
 		return result, err
-	}, nil
+	}
+}
+
+// recoverPanic recovers a panic in handling a request for method, which jsonrpc2 would
+// otherwise answer by failing the connection and so ending the session. The panic and its
+// stack are logged, and *result and *err are set to answer the request with an internal
+// error.
+func (l *lsp) recoverPanic(method string, result *any, err *error) {
+	r := recover()
+	if r == nil {
+		return
+	}
+	l.logger.Error(
+		"panic while handling request",
+		slog.String("method", method),
+		slog.Any("panic", r),
+		slog.String("stack", string(debug.Stack())),
+	)
+	*result = nil
+	*err = jsonrpc2.Errorf(jsonrpc2.InternalError, "%s panicked: %v", method, r)
 }
