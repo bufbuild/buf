@@ -817,12 +817,10 @@ func (c *Checker) checkExampleValues(
 		// if the proper example type has been set on the field, so we can return here.
 		return nil
 	}
-	// For each example value, instantiate a message of its containing message's type
-	// and set the field that we are linting to the example value:
-	//  containingMessage {
-	//    ...
+	// For each example value, instantiate a message whose only field is a copy of
+	// the field that we are linting, set to the example value:
+	//  exampleMessage {
 	//    fieldToLint: exampleValue,
-	//    ...
 	//  }
 	// and validate this message instance with protovalidate and filter the structured
 	// errors by field name to determine whether this example value fails rules defined
@@ -871,19 +869,24 @@ func (c *Checker) checkExampleValues(
 			return !ok
 		}
 	}
+	// In the case of map fields, we copy the parent map field. The violationFilterFunc will
+	// filter to the appropriate violation for "key" and "value" example values.
+	lintedFieldDescriptor := fieldDescriptor
+	if parentMapFieldDescriptor != nil {
+		lintedFieldDescriptor = parentMapFieldDescriptor
+	}
+	exampleFieldDescriptor, err := c.exampleFieldDescriptor(lintedFieldDescriptor)
+	if err != nil {
+		return err
+	}
 	for exampleValueIndex, exampleValue := range exampleValues {
-		filterFieldDescriptor := fieldDescriptor
-		messageToValidate := dynamicpb.NewMessage(containingMessageDescriptor)
+		messageToValidate := dynamicpb.NewMessage(exampleFieldDescriptor.ContainingMessage())
 		switch {
 		case fieldDescriptor.IsList():
-			list := messageToValidate.NewField(fieldDescriptor).List()
+			list := messageToValidate.NewField(exampleFieldDescriptor).List()
 			list.Append(exampleValue)
-			messageToValidate.Set(fieldDescriptor, protoreflect.ValueOfList(list))
+			messageToValidate.Set(exampleFieldDescriptor, protoreflect.ValueOfList(list))
 		case parentMapFieldDescriptor != nil:
-			// In the case of map fields, we need to filter for the parent field descriptor in the
-			// Filter function. The violationFilterFunc will filter to approrpriate violation for
-			// "key" and "value" example values.
-			filterFieldDescriptor = parentMapFieldDescriptor
 			mapEntryMessageDescriptor := fieldDescriptor.ContainingMessage()
 			// We are being very defensive, because a type mismatch may cause a panic in protoreflect.
 			if !mapEntryMessageDescriptor.IsMapEntry() {
@@ -898,22 +901,22 @@ func (c *Checker) checkExampleValues(
 			if parentMapFieldDescriptor.Message().Name() != mapEntryMessageDescriptor.Name() {
 				return syserror.Newf("field %q should have parent of type %q but has type %q", fieldDescriptor.Name(), parentMapFieldDescriptor.Message().Name(), containingMessageDescriptor.Name())
 			}
-			mapEntry := messageToValidate.NewField(parentMapFieldDescriptor).Map()
+			mapEntry := messageToValidate.NewField(exampleFieldDescriptor).Map()
 			switch fieldDescriptor.Name() {
 			case "key":
 				mapEntry.Set(
 					exampleValue.MapKey(),
-					dynamicpb.NewMessage(parentMapFieldDescriptor.Message()).NewField(parentMapFieldDescriptor.MapValue()),
+					dynamicpb.NewMessage(exampleFieldDescriptor.Message()).NewField(exampleFieldDescriptor.MapValue()),
 				)
 			case "value":
 				mapEntry.Set(
-					dynamicpb.NewMessage(parentMapFieldDescriptor.Message()).NewField(parentMapFieldDescriptor.MapKey()).MapKey(),
+					dynamicpb.NewMessage(exampleFieldDescriptor.Message()).NewField(exampleFieldDescriptor.MapKey()).MapKey(),
 					exampleValue,
 				)
 			default:
 				return syserror.Newf("expected key or value as synthetic field name for map entry's field name, got %q", fieldDescriptor.Name())
 			}
-			messageToValidate.Set(parentMapFieldDescriptor, protoreflect.ValueOfMap(mapEntry))
+			messageToValidate.Set(exampleFieldDescriptor, protoreflect.ValueOfMap(mapEntry))
 		case fieldDescriptor.Enum() != nil:
 			// We need to handle enum examples in a special way, since enum examples are set as
 			// int32, but we need to set it to the enum value to the field.
@@ -924,15 +927,15 @@ func (c *Checker) checkExampleValues(
 			if !ok {
 				return syserror.Newf("expected enum example value to be int32 for field %q, got %T type instead", fieldDescriptor.FullName(), exampleValue)
 			}
-			messageToValidate.Set(fieldDescriptor, protoreflect.ValueOf(protoreflect.EnumNumber(exampleInt32)))
+			messageToValidate.Set(exampleFieldDescriptor, protoreflect.ValueOf(protoreflect.EnumNumber(exampleInt32)))
 		case fieldDescriptor.Message() != nil:
 			if _, isWrapperType := wrapperTypeNames[string(fieldDescriptor.Message().FullName())]; !isWrapperType {
 				// For a non-wrapper type (e.g. google.protobuf.Timestamp), the example value is the message itself.
-				messageToValidate.Set(fieldDescriptor, exampleValue)
+				messageToValidate.Set(exampleFieldDescriptor, exampleValue)
 				break
 			}
 			// For a wrapper type, the example value is the wrapped scalar, which we set on the wrapper's "value" field.
-			wrapperMessage := messageToValidate.NewField(fieldDescriptor).Message()
+			wrapperMessage := messageToValidate.NewField(exampleFieldDescriptor).Message()
 			wrapperValueFieldDescriptor := wrapperMessage.Descriptor().Fields().ByName(wrapperValueName)
 			if wrapperValueFieldDescriptor == nil {
 				return syserror.Newf(
@@ -942,20 +945,11 @@ func (c *Checker) checkExampleValues(
 				)
 			}
 			wrapperMessage.Set(wrapperValueFieldDescriptor, exampleValue)
-			messageToValidate.Set(fieldDescriptor, protoreflect.ValueOfMessage(wrapperMessage))
+			messageToValidate.Set(exampleFieldDescriptor, protoreflect.ValueOfMessage(wrapperMessage))
 		default:
-			messageToValidate.Set(fieldDescriptor, exampleValue)
+			messageToValidate.Set(exampleFieldDescriptor, exampleValue)
 		}
-		err := c.exampleValidator.Validate(messageToValidate,
-			protovalidate.WithFilter(
-				protovalidate.FilterFunc(func(
-					_ protoreflect.Message,
-					d protoreflect.Descriptor,
-				) bool {
-					return d == filterFieldDescriptor
-				}),
-			),
-		)
+		err := c.exampleValidator.Validate(messageToValidate)
 		if err == nil {
 			continue
 		}

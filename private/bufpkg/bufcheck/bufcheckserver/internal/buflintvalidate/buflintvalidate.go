@@ -34,8 +34,10 @@ type Checker struct {
 	exampleValidator      protovalidate.Validator
 	baseCELEnv            *cel.Env
 
-	mu          sync.Mutex
-	fileCELEnvs map[string]*cel.Env
+	mu                      sync.Mutex
+	fileCELEnvs             map[string]*cel.Env
+	exampleFiles            map[string]*exampleFile
+	exampleFieldDescriptors map[protoreflect.FieldDescriptor]protoreflect.FieldDescriptor
 }
 
 // NewChecker returns a new Checker.
@@ -61,10 +63,12 @@ func NewChecker(extensionTypeResolver protoencoding.Resolver) (*Checker, error) 
 		return nil, err
 	}
 	return &Checker{
-		extensionTypeResolver: extensionTypeResolver,
-		exampleValidator:      exampleValidator,
-		baseCELEnv:            baseCELEnv,
-		fileCELEnvs:           make(map[string]*cel.Env),
+		extensionTypeResolver:   extensionTypeResolver,
+		exampleValidator:        exampleValidator,
+		baseCELEnv:              baseCELEnv,
+		fileCELEnvs:             make(map[string]*cel.Env),
+		exampleFiles:            make(map[string]*exampleFile),
+		exampleFieldDescriptors: make(map[protoreflect.FieldDescriptor]protoreflect.FieldDescriptor),
 	}, nil
 }
 

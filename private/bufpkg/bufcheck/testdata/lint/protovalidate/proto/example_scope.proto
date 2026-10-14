@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+import "buf/validate/validate.proto";
+
+message MessageCelCompileError {
+  option (buf.validate.message).cel = {
+    id: "broken"
+    expression: "this.missing > 0"
+  };
+  string name = 1 [
+    (buf.validate.field).string.min_len = 5,
+    (buf.validate.field).string.example = "abc"
+  ];
+}
+
+message SiblingFieldCelCompileError {
+  int32 broken = 1 [(buf.validate.field).cel = {
+    id: "broken"
+    expression: "this.missing > 0"
+  }];
+  string name = 2 [
+    (buf.validate.field).string.min_len = 5,
+    (buf.validate.field).string.example = "abc"
+  ];
+}
+
+message MessageOneofZeroExample {
+  option (buf.validate.message).oneof = {
+    fields: ["a", "b"]
+  };
+  int32 a = 1 [
+    (buf.validate.field).int32.gt = 5,
+    (buf.validate.field).int32.example = 0,
+    (buf.validate.field).int32.example = 1
+  ];
+  int32 b = 2;
+}
