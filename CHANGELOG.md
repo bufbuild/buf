@@ -7,6 +7,8 @@
 - Fix LSP completion of CEL comprehension variables over a map's keys or a `map()` result, and
   of the proto fields `seconds` and `nanos` on a CEL timestamp, which it offered.
 - Fix `buf lsp serve` not exiting on the LSP `exit` notification when the client keeps stdin open.
+- Fix LSP hover and highlighting of a CEL field or method named the same as the field before it,
+  such as the last `b` in `this.b.b`.
 
 ## [v1.76.0] - 2026-12-03
 

@@ -234,31 +234,12 @@ func collectMacroTokens(
 		if startLoc.Line() <= 0 {
 			continue
 		}
-		// For method-style macros like this.all(...), we need to find the method name
-		// For standalone macros like has(...), we need to find the function name
-		if call.IsMemberFunction() {
-			// Method call - search for ".funcName" after the target
-			targetID := call.Target().ID()
-			targetLoc := sourceInfo.GetStartLocation(targetID)
-			if targetLoc.Line() > 0 {
-				targetByteOffset := celLocByteOffset(targetLoc.Line(), targetLoc.Column(), sourceInfo, exprString)
-				tokenSpan := findNameAfterDot(targetByteOffset, funcName, exprString, sourceSpans)
-				if !tokenSpan.IsZero() {
-					collectToken(tokenSpan, semanticTypeMacro, 0, keyword.Unknown)
-				}
-			}
-		} else {
-			// Standalone function call - CEL position points to opening paren, look backwards
-			celByteOffset := celLocByteOffset(startLoc.Line(), startLoc.Column(), sourceInfo, exprString)
-			funcStart := celByteOffset - len(funcName)
-			funcEnd := funcStart + len(funcName)
-			if funcStart >= 0 && funcEnd <= len(exprString) {
-				if exprString[funcStart:funcEnd] == funcName {
-					tokenSpan := sourceSpans.span(funcStart, funcEnd)
-					if !tokenSpan.IsZero() {
-						collectToken(tokenSpan, semanticTypeMacro, 0, keyword.Unknown)
-					}
-				}
+		// The macro's position is its opening paren, both for method-style macros like
+		// this.all(...) and standalone ones like has(...), so the name is just before it.
+		celByteOffset := celLocByteOffset(startLoc.Line(), startLoc.Column(), sourceInfo, exprString)
+		if funcStart, funcEnd, found := findNameBeforeParen(celByteOffset, funcName, exprString); found {
+			if tokenSpan := sourceSpans.span(funcStart, funcEnd); !tokenSpan.IsZero() {
+				collectToken(tokenSpan, semanticTypeMacro, 0, keyword.Unknown)
 			}
 		}
 	}
@@ -324,15 +305,11 @@ func walkCELExprWithVars(
 			walkCELExprWithVars(sel.Operand(), sourceInfo, sourceSpans, exprString, collectToken, compVars, exprInfo)
 		}
 
-		// Highlight the field name
-		if sel.Operand() != nil {
-			targetLoc := sourceInfo.GetStartLocation(sel.Operand().ID())
-			if targetLoc.Line() > 0 {
-				targetByteOffset := celLocByteOffset(targetLoc.Line(), targetLoc.Column(), sourceInfo, exprString)
-				tokenSpan = findNameAfterDot(targetByteOffset, sel.FieldName(), exprString, sourceSpans)
-				if !tokenSpan.IsZero() {
-					collectToken(tokenSpan, semanticTypeProperty, 0, keyword.Unknown)
-				}
+		// Highlight the field name, which follows the selection's dot
+		if fieldStart, fieldEnd, found := findNameAfterDot(celSelectDotByteOffset(expr, sourceInfo, exprString), sel.FieldName(), exprString); found {
+			tokenSpan = sourceSpans.span(fieldStart, fieldEnd)
+			if !tokenSpan.IsZero() {
+				collectToken(tokenSpan, semanticTypeProperty, 0, keyword.Unknown)
 			}
 		}
 
@@ -379,28 +356,11 @@ func walkCELExprWithVars(
 				tokenType = semanticTypeFunction
 			}
 
-			if call.IsMemberFunction() {
-				// Method call - search for the function name after the target
-				targetLoc := sourceInfo.GetStartLocation(call.Target().ID())
-				if targetLoc.Line() > 0 {
-					targetByteOffset := celLocByteOffset(targetLoc.Line(), targetLoc.Column(), sourceInfo, exprString)
-					tokenSpan = findNameAfterDot(targetByteOffset, funcName, exprString, sourceSpans)
-					if !tokenSpan.IsZero() {
-						collectToken(tokenSpan, tokenType, tokenModifier, keyword.Unknown)
-					}
-				}
-			} else {
-				// Standalone function call (no target)
-				// CEL's position typically points to the opening paren, so look backwards for the function name
-				funcStart := celByteOffset - len(funcName)
-				funcEnd := funcStart + len(funcName)
-				if funcStart >= 0 && funcEnd <= len(exprString) {
-					if exprString[funcStart:funcEnd] == funcName {
-						tokenSpan = sourceSpans.span(funcStart, funcEnd)
-						if !tokenSpan.IsZero() {
-							collectToken(tokenSpan, tokenType, tokenModifier, keyword.Unknown)
-						}
-					}
+			// The function name comes just before the call's opening paren, with or without a target
+			if funcStart, funcEnd, found := findNameBeforeParen(celByteOffset, funcName, exprString); found {
+				tokenSpan = sourceSpans.span(funcStart, funcEnd)
+				if !tokenSpan.IsZero() {
+					collectToken(tokenSpan, tokenType, tokenModifier, keyword.Unknown)
 				}
 			}
 		}

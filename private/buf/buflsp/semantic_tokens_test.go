@@ -327,6 +327,17 @@ func TestSemanticTokensKeywords(t *testing.T) {
 				{45, 37, 4, semanticTypeKeyword, "'this' keyword after unicode escape"},
 				{45, 42, 2, semanticTypeOperator, "'!=' operator after unicode escape"},
 				{45, 45, 2, semanticTypeString, "empty string after unicode escape"},
+				// Line 54: expression: "this.b.b.b == this.b"
+				{53, 22, 1, semanticTypeProperty, "first 'b' in a chain of the same field"},
+				{53, 24, 1, semanticTypeProperty, "second 'b' in a chain of the same field"},
+				{53, 26, 1, semanticTypeProperty, "third 'b' in a chain of the same field"},
+				{53, 36, 1, semanticTypeProperty, "'b' after the chain"},
+				// Line 58: expression: "this.size.size() > 0"
+				{57, 22, 4, semanticTypeProperty, "'size' field before a method of the same name"},
+				{57, 27, 4, semanticTypeMethod, "'size' method after a field of the same name"},
+				// Line 62: expression: "this. size.size () > 0"
+				{61, 23, 4, semanticTypeProperty, "'size' field after whitespace following the dot"},
+				{61, 28, 4, semanticTypeMethod, "'size' method before whitespace preceding the paren"},
 			},
 		},
 		{
@@ -349,6 +360,8 @@ func TestSemanticTokensKeywords(t *testing.T) {
 				{39, 37, 3, semanticTypeMacro, "'has' macro (second occurrence)"},
 				{39, 21, 4, semanticTypeKeyword, "'this' keyword (in has call)"},
 				{39, 41, 4, semanticTypeKeyword, "'this' keyword (in second has call)"},
+				{39, 26, 6, semanticTypeProperty, "'street' field (in has call)"},
+				{39, 46, 4, semanticTypeProperty, "'city' field (in second has call)"},
 
 				// Line 46 (file) = line 45 (0-indexed): expression: "this.all(tag, tag.size() > 0) && this.exists(tag, tag == 'valid')"
 				// Test all() and exists() macro highlighting + comprehension variables

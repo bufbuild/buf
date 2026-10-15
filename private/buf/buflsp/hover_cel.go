@@ -204,25 +204,10 @@ func findMacroAtOffset(sourceInfo *ast.SourceInfo, offset int, exprString string
 			continue
 		}
 
-		// For method-style macros like this.all(...), find the method name after the dot
-		// For standalone macros like has(...), find the function name before the paren
-		var funcStart, funcEnd int
-		var found bool
-
-		if call.IsMemberFunction() {
-			// Method call - search for ".funcName" after the target
-			targetID := call.Target().ID()
-			targetLoc := sourceInfo.GetStartLocation(targetID)
-			if targetLoc.Line() > 0 {
-				targetByteOffset := celLocByteOffset(targetLoc.Line(), targetLoc.Column(), sourceInfo, exprString)
-				funcStart, funcEnd = findMethodNameAfterDot(targetByteOffset, funcName, exprString)
-				found = funcStart >= 0
-			}
-		} else {
-			// Standalone function call - CEL position points to opening paren, look backwards
-			celByteOffset := celLocByteOffset(startLoc.Line(), startLoc.Column(), sourceInfo, exprString)
-			funcStart, funcEnd, found = findStandaloneFunctionName(celByteOffset, funcName, exprString)
-		}
+		// The macro's position is its opening paren, both for method-style macros like
+		// this.all(...) and standalone ones like has(...), so the name is just before it.
+		celByteOffset := celLocByteOffset(startLoc.Line(), startLoc.Column(), sourceInfo, exprString)
+		funcStart, funcEnd, found := findNameBeforeParen(celByteOffset, funcName, exprString)
 
 		// Check if offset is within the macro function name
 		if found && offset >= funcStart && offset < funcEnd {
@@ -312,37 +297,33 @@ func walkCELExprForHover(
 			}
 		}
 
-		// Check if cursor is on the field name itself
-		if sel.Operand() != nil {
-			targetLoc := sourceInfo.GetStartLocation(sel.Operand().ID())
-			if targetLoc.Line() > 0 {
-				targetByteOffset := celLocByteOffset(targetLoc.Line(), targetLoc.Column(), sourceInfo, exprString)
-				fieldStart, fieldEnd := findMethodNameAfterDot(targetByteOffset, sel.FieldName(), exprString)
-				if fieldStart >= 0 && offset >= fieldStart && offset < fieldEnd {
-					// Cursor is on the field name
-					hoverInfo := &celHoverInfo{
-						kind:   celHoverField,
-						text:   sel.FieldName(),
-						start:  fieldStart,
-						end:    fieldEnd,
-						exprID: expr.ID(),
-					}
-					// Add type information
-					if typeMap != nil {
-						if celType, hasType := typeMap[expr.ID()]; hasType {
-							hoverInfo.celType = celType
-						}
-					}
-					hoverInfo.operandType = typeMap[sel.Operand().ID()]
-					// Unchecked expression: fall back to the IR.
-					if hoverInfo.operandType == nil {
-						if root, names, ok := celSelectPath(sel); ok && !compVars[root] {
-							_, hoverInfo.protoMember = exprInfo.celIRPath(root, names)
-						}
-					}
-					bestMatch = hoverInfo
+		// Check if cursor is on the field name itself, which follows the selection's dot
+		fieldStart, fieldEnd, found := findNameAfterDot(celSelectDotByteOffset(expr, sourceInfo, exprString), sel.FieldName(), exprString)
+		if found && offset >= fieldStart && offset < fieldEnd {
+			// Cursor is on the field name
+			hoverInfo := &celHoverInfo{
+				kind:   celHoverField,
+				text:   sel.FieldName(),
+				start:  fieldStart,
+				end:    fieldEnd,
+				exprID: expr.ID(),
+			}
+			// Add type information
+			if typeMap != nil {
+				if celType, hasType := typeMap[expr.ID()]; hasType {
+					hoverInfo.celType = celType
 				}
 			}
+			if sel.Operand() != nil {
+				hoverInfo.operandType = typeMap[sel.Operand().ID()]
+			}
+			// Unchecked expression: fall back to the IR.
+			if hoverInfo.operandType == nil {
+				if root, names, ok := celSelectPath(sel); ok && !compVars[root] {
+					_, hoverInfo.protoMember = exprInfo.celIRPath(root, names)
+				}
+			}
+			bestMatch = hoverInfo
 		}
 
 	case ast.CallKind:
@@ -390,22 +371,9 @@ func walkCELExprForHover(
 				hoverKind = celHoverFunction
 			}
 
-			// Check if cursor is on the function name
-			var funcStart, funcEnd int
-			var found bool
-
-			if call.IsMemberFunction() {
-				// Method call - search for the function name after the target
-				targetLoc := sourceInfo.GetStartLocation(call.Target().ID())
-				if targetLoc.Line() > 0 {
-					targetByteOffset := celLocByteOffset(targetLoc.Line(), targetLoc.Column(), sourceInfo, exprString)
-					funcStart, funcEnd = findMethodNameAfterDot(targetByteOffset, funcName, exprString)
-					found = funcStart >= 0
-				}
-			} else {
-				// Standalone function call - function name is before the opening paren
-				funcStart, funcEnd, found = findStandaloneFunctionName(celByteOffset, funcName, exprString)
-			}
+			// Check if cursor is on the function name, which comes just before the call's
+			// opening paren, with or without a target
+			funcStart, funcEnd, found := findNameBeforeParen(celByteOffset, funcName, exprString)
 
 			if found && offset >= funcStart && offset < funcEnd {
 				bestMatch = &celHoverInfo{

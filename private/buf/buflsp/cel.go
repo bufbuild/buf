@@ -17,7 +17,6 @@ package buflsp
 import (
 	"cmp"
 	"slices"
-	"strings"
 	"unicode/utf8"
 
 	celast "cel.dev/cel-go/common/ast"
@@ -34,6 +33,12 @@ import (
 // rule; there is no public API for this in cel-go.
 func celIsIdentChar(c byte) bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+}
+
+// celIsWhitespace reports whether c is CEL whitespace, which may separate any two
+// tokens. This mirrors the CEL spec's WHITESPACE token rule.
+func celIsWhitespace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r'
 }
 
 func isCELKeyword(name string) bool {
@@ -219,45 +224,50 @@ func celOffsetRangeToByteRange(exprString string, r celast.OffsetRange) (byteSta
 	return
 }
 
-// findMethodNameAfterDot finds the position of a method name after a dot in a CEL expression.
-// targetByteOffset is a byte offset (not rune offset) within exprString.
-// Returns the start and end byte positions, or -1 if not found.
-func findMethodNameAfterDot(targetByteOffset int, methodName string, exprString string) (start, end int) {
-	searchStart := targetByteOffset
-	searchRegion := exprString[searchStart:]
-
-	// Search for ".methodName" pattern in the remaining string
-	if idx := strings.Index(searchRegion, "."+methodName); idx >= 0 {
-		// Found the pattern, return the position of just the method name (skip the dot)
-		nameStart := searchStart + idx + 1 // +1 to skip the dot
-		nameEnd := nameStart + len(methodName)
-		return nameStart, nameEnd
+// celSelectDotByteOffset returns the byte offset within exprString of the dot in the
+// selection expr. cel-go places a selection at its dot, except for the test-only selection
+// that a has() macro expands to, which it places at the macro's opening paren; the dot of
+// that one is where the selection recorded in the macro call is placed.
+func celSelectDotByteOffset(expr celast.Expr, sourceInfo *celast.SourceInfo, exprString string) int {
+	id := expr.ID()
+	if expr.AsSelect().IsTestOnly() {
+		if call, ok := sourceInfo.GetMacroCall(id); ok && call.Kind() == celast.CallKind && len(call.AsCall().Args()) == 1 {
+			id = call.AsCall().Args()[0].ID()
+		}
 	}
-	return -1, -1
+	loc := sourceInfo.GetStartLocation(id)
+	return celLocByteOffset(loc.Line(), loc.Column(), sourceInfo, exprString)
 }
 
-// findNameAfterDot searches for ".name" after targetByteOffset and returns the span of just the name (without the dot).
-// targetByteOffset is a byte offset (not rune offset) within exprString.
-// Returns zero span if not found.
-func findNameAfterDot(
-	targetByteOffset int,
-	name string,
-	exprString string,
-	sourceSpans celSourceSpans,
-) source.Span {
-	start, end := findMethodNameAfterDot(targetByteOffset, name, exprString)
-	if start < 0 {
-		return source.Span{}
+// findNameAfterDot calculates the position of the field name in a CEL field selection.
+// dotByteOffset is the byte offset (not rune offset) within exprString of the selection's dot,
+// which is where cel-go places a selection. Whitespace may separate the dot from the name.
+func findNameAfterDot(dotByteOffset int, name string, exprString string) (start, end int, found bool) {
+	if dotByteOffset < 0 || dotByteOffset >= len(exprString) || exprString[dotByteOffset] != '.' {
+		return -1, -1, false
 	}
-	return sourceSpans.span(start, end)
+	start = dotByteOffset + 1
+	for start < len(exprString) && celIsWhitespace(exprString[start]) {
+		start++
+	}
+	end = start + len(name)
+	if end <= len(exprString) && exprString[start:end] == name {
+		return start, end, true
+	}
+	return -1, -1, false
 }
 
-// findStandaloneFunctionName calculates the position of a function name before an opening paren.
-// celByteOffset is the byte offset (not rune offset) of the opening paren within exprString.
-func findStandaloneFunctionName(celByteOffset int, funcName string, exprString string) (start, end int, found bool) {
-	start = celByteOffset - len(funcName)
-	end = start + len(funcName)
-	if start >= 0 && end <= len(exprString) && exprString[start:end] == funcName {
+// findNameBeforeParen calculates the position of the function name in a CEL call, with or
+// without a target. celByteOffset is the byte offset (not rune offset) within exprString of
+// the call's opening paren, which is where cel-go places a call. Whitespace may separate the
+// name from the paren.
+func findNameBeforeParen(celByteOffset int, funcName string, exprString string) (start, end int, found bool) {
+	end = min(celByteOffset, len(exprString))
+	for end > 0 && celIsWhitespace(exprString[end-1]) {
+		end--
+	}
+	start = end - len(funcName)
+	if start >= 0 && exprString[start:end] == funcName {
 		return start, end, true
 	}
 	return -1, -1, false

@@ -321,6 +321,12 @@ func TestCELHover(t *testing.T) {
 			expected: "**Macro**: `has`\n\ncheck a protocol buffer message for the presence of a field, or check a map\nfor the presence of a string key.\nOnly map accesses using the select notation are supported.\n\n**Examples**:\n```cel\n// true if the 'address' field exists in the 'user' message\nhas(user.address)\n```\n```cel\n// test whether the 'key_name' is set on the map which defines it\nhas({'key_name': 'value'}.key_name) // true\n```\n```cel\n// test whether the 'id' field is set to a non-default value on the Expr{} message literal\nhas(Expr{}.id) // false\n```\n\n[CEL by Example](https://celbyexample.com/has/)",
 		},
 		{
+			name:     "macro: has field",
+			line:     233,
+			char:     26,
+			expected: "**Field**: `zip`\n\n**Type**: `bool`\n\n**Proto Field**: `test.cel.v1.Address.zip`\n\n**Field Number**: 3\n\n**Proto Type**: `string`\n\nencoded (hex): `1A` (1 byte)",
+		},
+		{
 			name:     "macro: all",
 			line:     238,
 			char:     22,
@@ -881,6 +887,43 @@ func TestCELHover(t *testing.T) {
 			line:       33,
 			char:       17,
 			expected:   "**Field**: `rule`",
+		},
+		// Names that repeat along a chain of field accesses and calls.
+		{
+			name:     "repeated names: first field in a chain of the same field",
+			line:     495,
+			char:     22,
+			expected: "**Field**: `b`\n\n**Type**: `test.cel.v1.CELRepeatedNamesTest`\n\n**Proto Field**: `test.cel.v1.CELRepeatedNamesTest.b`\n\n**Field Number**: 1\n\n**Proto Type**: `test.cel.v1.CELRepeatedNamesTest`\n\nencoded (hex): `0A` (1 byte)",
+		},
+		{
+			name:     "repeated names: third field in a chain of the same field",
+			line:     495,
+			char:     26,
+			expected: "**Field**: `b`\n\n**Type**: `test.cel.v1.CELRepeatedNamesTest`\n\n**Proto Field**: `test.cel.v1.CELRepeatedNamesTest.b`\n\n**Field Number**: 1\n\n**Proto Type**: `test.cel.v1.CELRepeatedNamesTest`\n\nencoded (hex): `0A` (1 byte)",
+		},
+		{
+			name:     "repeated names: field before a method of the same name",
+			line:     499,
+			char:     22,
+			expected: "**Field**: `size`\n\n**Type**: `string`\n\n**Proto Field**: `test.cel.v1.CELRepeatedNamesTest.size`\n\n**Field Number**: 2\n\n**Proto Type**: `string`\n\nencoded (hex): `12` (1 byte)",
+		},
+		{
+			name:     "repeated names: method after a field of the same name",
+			line:     499,
+			char:     27,
+			expected: "`size`\n\ncompute the size of a list or map, the number of characters in a string,\nor the number of bytes in a sequence\n\n**Overloads**:\n- `string.size() -> int`\n\n[CEL by Example](https://celbyexample.com/strings/#size)",
+		},
+		{
+			name:     "repeated names: field after whitespace following the dot",
+			line:     503,
+			char:     23,
+			expected: "**Field**: `size`\n\n**Type**: `string`\n\n**Proto Field**: `test.cel.v1.CELRepeatedNamesTest.size`\n\n**Field Number**: 2\n\n**Proto Type**: `string`\n\nencoded (hex): `12` (1 byte)",
+		},
+		{
+			name:     "repeated names: method before whitespace preceding the paren",
+			line:     503,
+			char:     28,
+			expected: "`size`\n\ncompute the size of a list or map, the number of characters in a string,\nor the number of bytes in a sequence\n\n**Overloads**:\n- `string.size() -> int`\n\n[CEL by Example](https://celbyexample.com/strings/#size)",
 		},
 	}
 

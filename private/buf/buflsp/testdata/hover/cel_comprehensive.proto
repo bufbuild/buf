@@ -488,3 +488,22 @@ message CELUncheckedFieldTest {
     expression: "this.city == 1"
   }];
 }
+
+// Names that repeat along a chain of field accesses and calls
+message CELRepeatedNamesTest {
+  option (buf.validate.message).cel = {
+    id: "repeated_names.select"
+    expression: "this.b.b.b == this.b"
+  };
+  option (buf.validate.message).cel = {
+    id: "repeated_names.call"
+    expression: "this.size.size() > 0"
+  };
+  option (buf.validate.message).cel = {
+    id: "repeated_names.whitespace"
+    expression: "this. size.size () > 0"
+  };
+
+  CELRepeatedNamesTest b = 1;
+  string size = 2;
+}

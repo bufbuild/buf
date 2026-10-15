@@ -46,3 +46,22 @@ message UnicodeEscape {
     expression: "this != '\u00e9' && this != ''"
   }];
 }
+
+// Names that repeat along a chain of field accesses and calls
+message RepeatedNames {
+  option (buf.validate.message).cel = {
+    id: "repeated_names.select"
+    expression: "this.b.b.b == this.b"
+  };
+  option (buf.validate.message).cel = {
+    id: "repeated_names.call"
+    expression: "this.size.size() > 0"
+  };
+  option (buf.validate.message).cel = {
+    id: "repeated_names.whitespace"
+    expression: "this. size.size () > 0"
+  };
+
+  RepeatedNames b = 1;
+  string size = 2;
+}
