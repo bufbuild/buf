@@ -79,12 +79,11 @@ type bufGenYAMLFile struct {
 // the same URI; LeaseWorkspace's Refresh is too expensive to run per keystroke,
 // and proto file changes already refresh the workspace via their own Update path.
 func (m *bufGenYAMLManager) Track(ctx context.Context, fileURI uri.URI, text string) {
-	normalized := normalizeURI(fileURI)
 	docNode := parseYAMLDoc(text)
 	allRefs, versionedPluginRefs, pluginsKeyLine := parseBufGenYAMLRefs(docNode)
 
 	m.mu.Lock()
-	existing := m.uriToFile[normalized]
+	existing := m.uriToFile[fileURI]
 	m.mu.Unlock()
 
 	var ws *workspace
@@ -115,28 +114,27 @@ func (m *bufGenYAMLManager) Track(ctx context.Context, fileURI uri.URI, text str
 		workspace:           ws,
 	}
 	m.mu.Lock()
-	m.uriToFile[normalized] = f
+	m.uriToFile[fileURI] = f
 	m.mu.Unlock()
 }
 
 // Close stops tracking a buf.gen.yaml file and clears any diagnostics it published.
 func (m *bufGenYAMLManager) Close(ctx context.Context, fileURI uri.URI) {
-	normalized := normalizeURI(fileURI)
 	m.mu.Lock()
-	old := m.uriToFile[normalized]
-	delete(m.uriToFile, normalized)
+	old := m.uriToFile[fileURI]
+	delete(m.uriToFile, fileURI)
 	m.mu.Unlock()
 	if old != nil && old.workspace != nil {
 		old.workspace.Release()
 	}
-	publishDiagnostics(ctx, m.lsp.client, normalized, nil)
+	publishDiagnostics(ctx, m.lsp.client, fileURI, nil)
 }
 
 // GetCompletion returns completion items for the buf.gen.yaml field or value at
 // the given cursor position, or nil if no completions apply.
 func (m *bufGenYAMLManager) GetCompletion(fileURI uri.URI, pos protocol.Position) []protocol.CompletionItem {
 	m.mu.Lock()
-	f, ok := m.uriToFile[normalizeURI(fileURI)]
+	f, ok := m.uriToFile[fileURI]
 	m.mu.Unlock()
 	if !ok {
 		return nil
@@ -148,7 +146,7 @@ func (m *bufGenYAMLManager) GetCompletion(fileURI uri.URI, pos protocol.Position
 // position, or nil if the position does not correspond to a known element.
 func (m *bufGenYAMLManager) GetHover(fileURI uri.URI, pos protocol.Position) *protocol.Hover {
 	m.mu.Lock()
-	f, ok := m.uriToFile[normalizeURI(fileURI)]
+	f, ok := m.uriToFile[fileURI]
 	m.mu.Unlock()
 	if !ok || f.docNode == nil {
 		return nil
@@ -165,7 +163,7 @@ func (m *bufGenYAMLManager) GetHover(fileURI uri.URI, pos protocol.Position) *pr
 // ?version=<version> and an explicit module label or commit with /docs/<ref>.
 func (m *bufGenYAMLManager) GetDocumentLinks(fileURI uri.URI) []protocol.DocumentLink {
 	m.mu.Lock()
-	f, ok := m.uriToFile[normalizeURI(fileURI)]
+	f, ok := m.uriToFile[fileURI]
 	m.mu.Unlock()
 	if !ok {
 		return nil
@@ -191,7 +189,7 @@ func (m *bufGenYAMLManager) GetDocumentLinks(fileURI uri.URI) []protocol.Documen
 // GetCodeLenses returns code lenses for the given buf.gen.yaml URI.
 func (m *bufGenYAMLManager) GetCodeLenses(fileURI uri.URI) []protocol.CodeLens {
 	m.mu.Lock()
-	f, ok := m.uriToFile[normalizeURI(fileURI)]
+	f, ok := m.uriToFile[fileURI]
 	m.mu.Unlock()
 	if !ok {
 		return nil
@@ -265,12 +263,11 @@ func bufGenerateArgs(fileURI uri.URI) []string {
 // informational diagnostic on any plugin line where a newer version is
 // available. It does not modify any files.
 func (m *bufGenYAMLManager) ExecuteCheckPluginUpdates(ctx context.Context, fileURI uri.URI) error {
-	normalized := normalizeURI(fileURI)
 	m.mu.Lock()
-	f, ok := m.uriToFile[normalized]
+	f, ok := m.uriToFile[fileURI]
 	m.mu.Unlock()
 	if !ok || len(f.versionedPluginRefs) == 0 {
-		publishDiagnostics(ctx, m.lsp.client, normalized, nil)
+		publishDiagnostics(ctx, m.lsp.client, fileURI, nil)
 		return nil
 	}
 
@@ -300,7 +297,7 @@ func (m *bufGenYAMLManager) ExecuteCheckPluginUpdates(ctx context.Context, fileU
 			)),
 		})
 	}
-	publishDiagnostics(ctx, m.lsp.client, normalized, diagnostics)
+	publishDiagnostics(ctx, m.lsp.client, fileURI, diagnostics)
 	return nil
 }
 

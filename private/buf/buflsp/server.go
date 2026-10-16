@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"strings"
 	"unicode/utf16"
@@ -417,7 +418,11 @@ func (s *server) DidDeleteFiles(
 	params *protocol.DeleteFilesParams,
 ) error {
 	for _, deleted := range params.Files {
-		fileURI := uri.URI(deleted.URI)
+		fileURI, err := uri.Parse(deleted.URI)
+		if err != nil {
+			s.logger.WarnContext(ctx, "skipping deleted file with invalid URI", slog.String("uri", deleted.URI), xslog.ErrorAttr(err))
+			continue
+		}
 		switch {
 		case isBufYAMLURI(fileURI):
 			s.bufYAMLManager.Close(ctx, fileURI)
@@ -708,7 +713,10 @@ func (s *server) ExecuteCommand(ctx context.Context, params *protocol.ExecuteCom
 	if err := json.Unmarshal(params.Arguments[0], &uriString); err != nil {
 		return nil, fmt.Errorf("%s: argument 0 must be a string URI, got %s", params.Command, params.Arguments[0])
 	}
-	fileURI := uri.URI(uriString)
+	fileURI, err := uri.Parse(uriString)
+	if err != nil {
+		return nil, fmt.Errorf("%s: argument 0 must be a URI: %w", params.Command, err)
+	}
 	switch params.Command {
 	case commandUpdateAllDeps:
 		if err := s.bufYAMLManager.ExecuteUpdateAll(ctx, fileURI); err != nil {

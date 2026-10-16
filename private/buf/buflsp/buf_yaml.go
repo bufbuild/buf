@@ -107,7 +107,6 @@ func isBufYAMLURI(fileURI uri.URI) bool {
 
 // Track opens or refreshes a buf.yaml file.
 func (m *bufYAMLManager) Track(fileURI uri.URI, text string) {
-	normalized := normalizeURI(fileURI)
 	f := &bufYAMLFile{text: text}
 	f.depsKeyLine, f.deps, f.docNode, _ = parseBufYAMLDeps([]byte(text))
 	if f.docNode != nil {
@@ -115,24 +114,23 @@ func (m *bufYAMLManager) Track(fileURI uri.URI, text string) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if cancel, ok := m.uriToCancel[normalized]; ok {
+	if cancel, ok := m.uriToCancel[fileURI]; ok {
 		cancel()
-		delete(m.uriToCancel, normalized)
+		delete(m.uriToCancel, fileURI)
 	}
-	m.uriToFile[normalized] = f
+	m.uriToFile[fileURI] = f
 }
 
 // Close stops tracking a buf.yaml file and clears any diagnostics it published.
 func (m *bufYAMLManager) Close(ctx context.Context, fileURI uri.URI) {
-	normalized := normalizeURI(fileURI)
 	m.mu.Lock()
-	if cancel, ok := m.uriToCancel[normalized]; ok {
+	if cancel, ok := m.uriToCancel[fileURI]; ok {
 		cancel()
-		delete(m.uriToCancel, normalized)
+		delete(m.uriToCancel, fileURI)
 	}
-	delete(m.uriToFile, normalized)
+	delete(m.uriToFile, fileURI)
 	m.mu.Unlock()
-	publishDiagnostics(ctx, m.lsp.client, normalized, nil)
+	publishDiagnostics(ctx, m.lsp.client, fileURI, nil)
 }
 
 // GetCodeLenses returns code lenses for the given buf.yaml URI.
@@ -143,7 +141,7 @@ func (m *bufYAMLManager) Close(ctx context.Context, fileURI uri.URI) {
 //   - "Check for updates" triggers buf.dep.checkUpdates
 func (m *bufYAMLManager) GetCodeLenses(fileURI uri.URI) []protocol.CodeLens {
 	m.mu.Lock()
-	f, ok := m.uriToFile[normalizeURI(fileURI)]
+	f, ok := m.uriToFile[fileURI]
 	m.mu.Unlock()
 	if !ok || len(f.deps) == 0 {
 		return nil
@@ -184,9 +182,8 @@ func (m *bufYAMLManager) ExecuteUpdateAll(ctx context.Context, fileURI uri.URI) 
 // dependency and publishes an informational diagnostic on any dep line where a
 // newer version is available. It does not modify any files.
 func (m *bufYAMLManager) ExecuteCheckUpdates(ctx context.Context, fileURI uri.URI) error {
-	normalized := normalizeURI(fileURI)
 	m.mu.Lock()
-	f, ok := m.uriToFile[normalized]
+	f, ok := m.uriToFile[fileURI]
 	m.mu.Unlock()
 	if !ok {
 		return nil
@@ -203,7 +200,7 @@ func (m *bufYAMLManager) ExecuteCheckUpdates(ctx context.Context, fileURI uri.UR
 		return fmt.Errorf("getting configured dep module refs: %w", err)
 	}
 	if len(configuredRefs) == 0 {
-		publishDiagnostics(ctx, m.lsp.client, normalized, nil)
+		publishDiagnostics(ctx, m.lsp.client, fileURI, nil)
 		return nil
 	}
 
@@ -265,11 +262,11 @@ func (m *bufYAMLManager) ExecuteCheckUpdates(ctx context.Context, fileURI uri.UR
 		})
 	}
 	m.mu.Lock()
-	if f, ok := m.uriToFile[normalized]; ok {
+	if f, ok := m.uriToFile[fileURI]; ok {
 		f.depDiagnostics = depDiagnostics
 	}
 	m.mu.Unlock()
-	m.publishAllDiagnostics(ctx, normalized)
+	m.publishAllDiagnostics(ctx, fileURI)
 	return nil
 }
 
@@ -277,26 +274,25 @@ func (m *bufYAMLManager) ExecuteCheckUpdates(ctx context.Context, fileURI uri.UR
 // in the given buf.yaml against the actual files in the workspace. It publishes
 // a warning diagnostic for each path that does not match any file.
 func (m *bufYAMLManager) CheckIgnorePaths(fileURI uri.URI) {
-	normalized := normalizeURI(fileURI)
 	m.mu.Lock()
-	f, ok := m.uriToFile[normalized]
+	f, ok := m.uriToFile[fileURI]
 	if !ok || (len(f.lintIgnorePaths) == 0 && len(f.breakingIgnorePaths) == 0) {
 		m.mu.Unlock()
 		return
 	}
-	if cancel, ok := m.uriToCancel[normalized]; ok {
+	if cancel, ok := m.uriToCancel[fileURI]; ok {
 		cancel()
 	}
 	lintIgnorePaths := f.lintIgnorePaths
 	breakingIgnorePaths := f.breakingIgnorePaths
 	ctx, cancel := context.WithTimeout(m.lsp.connCtx, bufYAMLCheckTimeout)
-	m.uriToCancel[normalized] = cancel
+	m.uriToCancel[fileURI] = cancel
 	m.mu.Unlock()
 	go func() {
 		defer cancel()
-		if err := m.runIgnorePathChecks(ctx, normalized, lintIgnorePaths, breakingIgnorePaths); err != nil {
+		if err := m.runIgnorePathChecks(ctx, fileURI, lintIgnorePaths, breakingIgnorePaths); err != nil {
 			m.lsp.logger.WarnContext(ctx, "buf.yaml: ignore path check failed",
-				slog.String("uri", string(normalized)),
+				slog.String("uri", string(fileURI)),
 				xslog.ErrorAttr(err),
 			)
 		}
@@ -530,7 +526,7 @@ func moduleKeysWithTransitiveDeps(
 // points to the module root.
 func (m *bufYAMLManager) GetDocumentLinks(fileURI uri.URI) []protocol.DocumentLink {
 	m.mu.Lock()
-	f, ok := m.uriToFile[normalizeURI(fileURI)]
+	f, ok := m.uriToFile[fileURI]
 	m.mu.Unlock()
 	if !ok {
 		return nil
@@ -553,7 +549,7 @@ func (m *bufYAMLManager) GetDocumentLinks(fileURI uri.URI) []protocol.DocumentLi
 // the given cursor position, or nil if no completions apply.
 func (m *bufYAMLManager) GetCompletion(fileURI uri.URI, pos protocol.Position) []protocol.CompletionItem {
 	m.mu.Lock()
-	f, ok := m.uriToFile[normalizeURI(fileURI)]
+	f, ok := m.uriToFile[fileURI]
 	m.mu.Unlock()
 	if !ok {
 		return nil
@@ -565,7 +561,7 @@ func (m *bufYAMLManager) GetCompletion(fileURI uri.URI, pos protocol.Position) [
 // given position, or nil if the position does not correspond to a known element.
 func (m *bufYAMLManager) GetHover(fileURI uri.URI, pos protocol.Position) *protocol.Hover {
 	m.mu.Lock()
-	f, ok := m.uriToFile[normalizeURI(fileURI)]
+	f, ok := m.uriToFile[fileURI]
 	m.mu.Unlock()
 	if !ok || f.docNode == nil {
 		return nil

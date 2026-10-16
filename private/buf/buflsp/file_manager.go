@@ -40,18 +40,17 @@ func newFileManager(lsp *lsp) *fileManager {
 //
 // This will increment the file's refcount.
 func (fm *fileManager) Track(fileURI uri.URI) *file {
-	normalizedURI := normalizeURI(fileURI)
-	file, found := fm.uriToFile.Insert(normalizedURI)
+	file, found := fm.uriToFile.Insert(fileURI)
 	if !found {
 		file.lsp = fm.lsp
-		file.uri = normalizedURI
+		file.uri = fileURI
 	}
 	return file
 }
 
 // Get finds a file with the given URI, or returns nil.
 func (fm *fileManager) Get(fileURI uri.URI) *file {
-	return fm.uriToFile.Get(normalizeURI(fileURI))
+	return fm.uriToFile.Get(fileURI)
 }
 
 // Close marks a file as closed.
@@ -59,7 +58,7 @@ func (fm *fileManager) Get(fileURI uri.URI) *file {
 // This will not necessarily evict the file, since there may be more than one user
 // for this file.
 func (fm *fileManager) Close(ctx context.Context, fileURI uri.URI) {
-	if deleted := fm.uriToFile.Delete(normalizeURI(fileURI)); deleted != nil {
+	if deleted := fm.uriToFile.Delete(fileURI); deleted != nil {
 		deleted.Reset(ctx)
 	}
 }

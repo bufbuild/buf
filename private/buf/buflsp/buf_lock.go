@@ -49,7 +49,6 @@ type bufLockFile struct {
 
 // Track opens or refreshes a buf.lock file.
 func (m *bufLockManager) Track(fileURI uri.URI, text string) {
-	normalized := normalizeURI(fileURI)
 	docNode := parseYAMLDoc(text)
 	f := &bufLockFile{
 		docNode: docNode,
@@ -57,13 +56,13 @@ func (m *bufLockManager) Track(fileURI uri.URI, text string) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.uriToFile[normalized] = f
+	m.uriToFile[fileURI] = f
 }
 
 // Close stops tracking a buf.lock file.
 func (m *bufLockManager) Close(fileURI uri.URI) {
 	m.mu.Lock()
-	delete(m.uriToFile, normalizeURI(fileURI))
+	delete(m.uriToFile, fileURI)
 	m.mu.Unlock()
 }
 
@@ -71,7 +70,7 @@ func (m *bufLockManager) Close(fileURI uri.URI) {
 // position, or nil if the position does not correspond to a known element.
 func (m *bufLockManager) GetHover(fileURI uri.URI, pos protocol.Position) *protocol.Hover {
 	m.mu.Lock()
-	f, ok := m.uriToFile[normalizeURI(fileURI)]
+	f, ok := m.uriToFile[fileURI]
 	m.mu.Unlock()
 	if !ok || f.docNode == nil {
 		return nil
@@ -84,7 +83,7 @@ func (m *bufLockManager) GetHover(fileURI uri.URI, pos protocol.Position) *proto
 // referenced module.
 func (m *bufLockManager) GetDocumentLinks(fileURI uri.URI) []protocol.DocumentLink {
 	m.mu.Lock()
-	f, ok := m.uriToFile[normalizeURI(fileURI)]
+	f, ok := m.uriToFile[fileURI]
 	m.mu.Unlock()
 	if !ok {
 		return nil

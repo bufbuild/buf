@@ -225,7 +225,7 @@ func (l *lsp) rootDirPathForFile(fileName string) (string, error) {
 	}
 	var rootDirPath string
 	for _, rootURI := range rootURIs {
-		dirPath := normalizeURI(rootURI).FsPath()
+		dirPath := rootURI.FsPath()
 		if len(dirPath) > len(rootDirPath) && normalpath.EqualsOrContainsPath(
 			normalpath.Normalize(dirPath),
 			normalpath.Normalize(fileName),

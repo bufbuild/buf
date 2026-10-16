@@ -21,10 +21,14 @@ import (
 	"github.com/bufbuild/buf/private/pkg/osext"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.lsp.dev/protocol"
 	"go.lsp.dev/uri"
 )
 
-func TestNormalizeURI(t *testing.T) {
+// TestURIParse verifies that URIs parse to the encoding of VS Code's microsoft/vscode-uri.
+// The server looks up files by the URIs clients send, which must match the URIs that
+// [FilePathToURI] builds.
+func TestURIParse(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -101,7 +105,14 @@ func TestNormalizeURI(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, test.expected, normalizeURI(test.input))
+			parsed, err := uri.Parse(string(test.input))
+			require.NoError(t, err)
+			assert.Equal(t, test.expected, parsed)
+			data, err := protocol.Marshal(string(test.input))
+			require.NoError(t, err)
+			var identifier protocol.TextDocumentIdentifier
+			require.NoError(t, lspCodec{}.Unmarshal([]byte(`{"uri":`+string(data)+`}`), &identifier))
+			assert.Equal(t, test.expected, identifier.URI)
 		})
 	}
 }

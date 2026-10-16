@@ -51,7 +51,6 @@ type bufPolicyYAMLFile struct {
 
 // Track opens or refreshes a buf.policy.yaml file.
 func (m *bufPolicyYAMLManager) Track(fileURI uri.URI, text string) {
-	normalized := normalizeURI(fileURI)
 	docNode := parseYAMLDoc(text)
 	f := &bufPolicyYAMLFile{
 		text:    text,
@@ -60,13 +59,13 @@ func (m *bufPolicyYAMLManager) Track(fileURI uri.URI, text string) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.uriToFile[normalized] = f
+	m.uriToFile[fileURI] = f
 }
 
 // Close stops tracking a buf.policy.yaml file.
 func (m *bufPolicyYAMLManager) Close(fileURI uri.URI) {
 	m.mu.Lock()
-	delete(m.uriToFile, normalizeURI(fileURI))
+	delete(m.uriToFile, fileURI)
 	m.mu.Unlock()
 }
 
@@ -74,7 +73,7 @@ func (m *bufPolicyYAMLManager) Close(fileURI uri.URI) {
 // at the given cursor position, or nil if no completions apply.
 func (m *bufPolicyYAMLManager) GetCompletion(fileURI uri.URI, pos protocol.Position) []protocol.CompletionItem {
 	m.mu.Lock()
-	f, ok := m.uriToFile[normalizeURI(fileURI)]
+	f, ok := m.uriToFile[fileURI]
 	m.mu.Unlock()
 	if !ok {
 		return nil
@@ -86,7 +85,7 @@ func (m *bufPolicyYAMLManager) GetCompletion(fileURI uri.URI, pos protocol.Posit
 // given position, or nil if the position does not correspond to a known element.
 func (m *bufPolicyYAMLManager) GetHover(fileURI uri.URI, pos protocol.Position) *protocol.Hover {
 	m.mu.Lock()
-	f, ok := m.uriToFile[normalizeURI(fileURI)]
+	f, ok := m.uriToFile[fileURI]
 	m.mu.Unlock()
 	if !ok || f.docNode == nil {
 		return nil
@@ -103,7 +102,7 @@ func (m *bufPolicyYAMLManager) GetHover(fileURI uri.URI, pos protocol.Position) 
 //     format). Local binary names and file paths are skipped.
 func (m *bufPolicyYAMLManager) GetDocumentLinks(fileURI uri.URI) []protocol.DocumentLink {
 	m.mu.Lock()
-	f, ok := m.uriToFile[normalizeURI(fileURI)]
+	f, ok := m.uriToFile[fileURI]
 	m.mu.Unlock()
 	if !ok {
 		return nil

@@ -15,21 +15,20 @@
 package buflsp
 
 import (
-	"net/url"
 	"path/filepath"
-	"strings"
 
 	"go.lsp.dev/uri"
 )
 
-// FilePathToURI converts a file path to a properly encoded URI.
+// FilePathToURI converts a file path to a file URI, encoded as VS Code's microsoft/vscode-uri
+// encodes it so that it matches the URIs clients send.
 //
 // Relative paths are resolved against the current working directory.
 func FilePathToURI(path string) uri.URI {
 	if absolutePath, err := filepath.Abs(path); err == nil {
 		path = absolutePath
 	}
-	return normalizeURI(uri.File(path))
+	return uri.File(path)
 }
 
 func fileURIBase(fileURI uri.URI) string {
@@ -37,47 +36,4 @@ func fileURIBase(fileURI uri.URI) string {
 		return ""
 	}
 	return filepath.Base(fileURI.FsPath())
-}
-
-// normalizeURI encodes a URI to match VS Code's microsoft/vscode-uri behavior.
-//
-// Go's net/url follows RFC 3986 and permits '@' and ':' unencoded in path
-// components (valid pchar); vscode-uri always encodes them. vscode-uri also
-// lowercases Windows drive letters. When URIs differ, LSP operations like
-// go-to-definition silently fail because the client and server URIs don't match.
-func normalizeURI(u uri.URI) uri.URI {
-	str := string(u)
-
-	after, found := strings.CutPrefix(str, "file:///")
-	if !found {
-		// Non-file URIs: only encode @.
-		return uri.URI(strings.ReplaceAll(str, "@", "%40"))
-	}
-
-	segments := strings.Split(after, "/")
-	for i, segment := range segments {
-		// Decode first to avoid double-encoding already-normalized URIs.
-		// PathUnescape only fails on malformed sequences (e.g. %2G); falling
-		// back to the raw segment is the best we can do.
-		decoded, err := url.PathUnescape(segment)
-		if err != nil {
-			decoded = segment
-		}
-		// PathEscape encodes spaces as %20 (not +) and most special chars,
-		// but permits '@' and ':' as RFC 3986 pchar. Encode those manually.
-		encoded := url.PathEscape(decoded)
-		encoded = strings.ReplaceAll(encoded, "@", "%40")
-		encoded = strings.ReplaceAll(encoded, ":", "%3A")
-		segments[i] = encoded
-	}
-
-	// vscode-uri lowercases Windows drive letters: C%3A → c%3A.
-	// 'A'+32 == 'a' by ASCII identity; segments[0] is e.g. "C%3A" (4 bytes).
-	if len(segments[0]) == 4 &&
-		segments[0][0] >= 'A' && segments[0][0] <= 'Z' &&
-		segments[0][1:] == "%3A" {
-		segments[0] = string(segments[0][0]+32) + "%3A"
-	}
-
-	return uri.URI("file:///" + strings.Join(segments, "/"))
 }
