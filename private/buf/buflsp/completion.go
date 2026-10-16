@@ -1120,6 +1120,7 @@ func typeReferencesToCompletionItems(
 			symbolFile := symbol.ir.Context().Path()
 			_, hasImport := currentImportPaths[symbolFile]
 			var additionalTextEdits []protocol.TextEdit
+			var labelDetails *protocol.CompletionItemLabelDetails
 			if !hasImport && symbolFile != current.ir.Path() {
 				additionalTextEdits = append(additionalTextEdits, protocol.TextEdit{
 					NewText: "import " + `"` + symbolFile + `";` + "\n",
@@ -1128,6 +1129,8 @@ func typeReferencesToCompletionItems(
 						End:   importInsertPosition,
 					},
 				})
+				// Name the file the import adds, which tells apart types of the same name.
+				labelDetails = &protocol.CompletionItemLabelDetails{Description: &symbolFile}
 			}
 			if !yield(protocol.CompletionItem{
 				Label: label,
@@ -1136,6 +1139,7 @@ func typeReferencesToCompletionItems(
 					Range:   editRange,
 					NewText: label,
 				},
+				LabelDetails:        labelDetails,
 				Deprecated:          newOptionalNonZero(isDeprecated),
 				Documentation:       protocol.String(symbol.FormatDocs()),
 				AdditionalTextEdits: additionalTextEdits,

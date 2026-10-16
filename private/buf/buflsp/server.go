@@ -583,6 +583,11 @@ func (s *server) Completion(
 	if len(items) == 0 {
 		return nil, nil
 	}
+	if !s.labelDetailsSupport() {
+		for i := range items {
+			items[i].LabelDetails = nil
+		}
+	}
 	return &protocol.CompletionList{Items: items}, nil
 }
 

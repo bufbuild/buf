@@ -59,16 +59,25 @@ func setupLSPServer(
 	testProtoPath string,
 ) (jsonrpc2.Conn, uri.URI) {
 	t.Helper()
-	clientJSONConn, testURI, _ := setupLSPServerWithStream(t, testProtoPath, nil)
+	clientJSONConn, testURI, _ := setupLSPServerWithOptions(t, testProtoPath, lspTestOptions{})
 	return clientJSONConn, testURI
 }
 
-// setupLSPServerWithStream is like setupLSPServer, but wraps the server's
-// stream with wrapStream, if not nil. It also returns the server connection.
-func setupLSPServerWithStream(
+// lspTestOptions configures [setupLSPServerWithOptions].
+type lspTestOptions struct {
+	// capabilities are the client's. If nil, the client advertises empty text
+	// document capabilities.
+	capabilities *protocol.ClientCapabilities
+	// wrapStream, if not nil, wraps the server's stream.
+	wrapStream func(jsonrpc2.Stream) jsonrpc2.Stream
+}
+
+// setupLSPServerWithOptions is like setupLSPServer, configured by options. It
+// also returns the server connection.
+func setupLSPServerWithOptions(
 	t *testing.T,
 	testProtoPath string,
-	wrapStream func(jsonrpc2.Stream) jsonrpc2.Stream,
+	options lspTestOptions,
 ) (jsonrpc2.Conn, uri.URI, jsonrpc2.Conn) {
 	t.Helper()
 
@@ -133,8 +142,8 @@ func setupLSPServerWithStream(
 	})
 
 	stream := jsonrpc2.NewStream(serverConn)
-	if wrapStream != nil {
-		stream = wrapStream(stream)
+	if options.wrapStream != nil {
+		stream = options.wrapStream(stream)
 	}
 
 	conn, err := buflsp.Serve(
@@ -162,12 +171,16 @@ func setupLSPServerWithStream(
 
 	testWorkspaceDir := filepath.Dir(testProtoPath)
 	testURI := buflsp.FilePathToURI(testProtoPath)
+	capabilities := protocol.ClientCapabilities{
+		TextDocument: &protocol.TextDocumentClientCapabilities{},
+	}
+	if options.capabilities != nil {
+		capabilities = *options.capabilities
+	}
 	var initResult protocol.InitializeResult
 	_, initErr := clientJSONConn.Call(ctx, protocol.MethodInitialize, &protocol.InitializeParams{
-		RootURI: new(uri.File(testWorkspaceDir)),
-		Capabilities: protocol.ClientCapabilities{
-			TextDocument: &protocol.TextDocumentClientCapabilities{},
-		},
+		RootURI:      new(uri.File(testWorkspaceDir)),
+		Capabilities: capabilities,
 	}, &initResult)
 	require.NoError(t, initErr)
 	assert.True(t, initResult.Capabilities.HoverProvider != nil)

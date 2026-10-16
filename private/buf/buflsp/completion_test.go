@@ -33,6 +33,15 @@ func TestCompletion(t *testing.T) {
 	require.NoError(t, err)
 
 	clientJSONConn, testURI := setupLSPServer(t, testProtoPath)
+	labelDetailsClientJSONConn, _, _ := setupLSPServerWithOptions(t, testProtoPath, lspTestOptions{
+		capabilities: &protocol.ClientCapabilities{
+			TextDocument: &protocol.TextDocumentClientCapabilities{
+				Completion: &protocol.CompletionClientCapabilities{
+					CompletionItem: &protocol.ClientCompletionItemOptions{LabelDetailsSupport: new(true)},
+				},
+			},
+		},
+	})
 
 	tests := []struct {
 		name                string
@@ -41,6 +50,12 @@ func TestCompletion(t *testing.T) {
 		expectedContains    []string
 		expectedNotContains []string
 		expectNoCompletions bool
+		// labelDetailsSupport sends the request to a client advertising labelDetailsSupport.
+		labelDetailsSupport bool
+		// expectedLabelDescriptions maps labels to their labelDetails.description, where ""
+		// means no labelDetails. With labelDetailsSupport, it also applies to the result of
+		// resolving each item.
+		expectedLabelDescriptions map[string]string
 	}{
 		{
 			name:             "complete_builtin_toplevel",
@@ -102,6 +117,28 @@ func TestCompletion(t *testing.T) {
 			character:           4,  // After ".goo"
 			expectedContains:    []string{".google.protobuf.Timestamp", ".google.protobuf.Duration", ".google.protobuf.Any"},
 			expectedNotContains: []string{".example.v1.User", ".example.v1.GetUserRequest"},
+			expectedLabelDescriptions: map[string]string{
+				".google.protobuf.Timestamp": "",
+			},
+		},
+		{
+			name:                "complete_absolute_type_reference_label_details",
+			line:                51,
+			character:           4,
+			labelDetailsSupport: true,
+			expectedLabelDescriptions: map[string]string{
+				".google.protobuf.Timestamp": "google/protobuf/timestamp.proto",
+				".google.protobuf.Duration":  "google/protobuf/duration.proto",
+			},
+		},
+		{
+			name:                "complete_message_field_types_label_details",
+			line:                10,
+			character:           2,
+			labelDetailsSupport: true,
+			expectedLabelDescriptions: map[string]string{
+				"string": "",
+			},
 		},
 		{
 			name:             "complete_enum_number_basic",
@@ -132,8 +169,12 @@ func TestCompletion(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			conn := clientJSONConn
+			if tt.labelDetailsSupport {
+				conn = labelDetailsClientJSONConn
+			}
 			var completionList *protocol.CompletionList
-			_, completionErr := clientJSONConn.Call(ctx, protocol.MethodTextDocumentCompletion, protocol.CompletionParams{
+			_, completionErr := conn.Call(ctx, protocol.MethodTextDocumentCompletion, protocol.CompletionParams{
 				TextDocumentPositionParams: protocol.TextDocumentPositionParams{
 					TextDocument: protocol.TextDocumentIdentifier{
 						URI: testURI,
@@ -151,14 +192,27 @@ func TestCompletion(t *testing.T) {
 			}
 			require.NotNil(t, completionList, "expected completion list to be non-nil")
 			labels := make([]string, 0, len(completionList.Items))
+			items := make(map[string]protocol.CompletionItem, len(completionList.Items))
 			for _, item := range completionList.Items {
 				labels = append(labels, item.Label)
+				items[item.Label] = item
 			}
 			for _, expected := range tt.expectedContains {
 				assert.Contains(t, labels, expected, "expected completion list to contain %q", expected)
 			}
 			for _, notExpected := range tt.expectedNotContains {
 				assert.NotContains(t, labels, notExpected, "expected completion list to not contain %q", notExpected)
+			}
+			for label, expected := range tt.expectedLabelDescriptions {
+				require.Contains(t, items, label)
+				assert.Equal(t, expected, labelDescription(items[label]), "labelDetails.description of %q", label)
+				if !tt.labelDetailsSupport {
+					continue
+				}
+				var resolved protocol.CompletionItem
+				_, resolveErr := conn.Call(ctx, protocol.MethodCompletionItemResolve, items[label], &resolved)
+				require.NoError(t, resolveErr)
+				assert.Equal(t, expected, labelDescription(resolved), "resolved labelDetails.description of %q", label)
 			}
 		})
 	}
@@ -604,4 +658,12 @@ func TestCompletionEdition2024(t *testing.T) {
 			}
 		})
 	}
+}
+
+// labelDescription returns the labelDetails.description of item, or "" if it has none.
+func labelDescription(item protocol.CompletionItem) string {
+	if item.LabelDetails == nil || item.LabelDetails.Description == nil {
+		return ""
+	}
+	return *item.LabelDetails.Description
 }

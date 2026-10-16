@@ -297,3 +297,18 @@ func (l *lsp) newHandler() (jsonrpc2.Handler, error) {
 		return result, err
 	}, nil
 }
+
+// labelDetailsSupport reports whether the client supports the labelDetails of completion
+// items.
+func (l *lsp) labelDetailsSupport() bool {
+	params := l.initParams.Load()
+	if params == nil {
+		return false
+	}
+	textDocument := params.Capabilities.TextDocument
+	if textDocument == nil || textDocument.Completion == nil || textDocument.Completion.CompletionItem == nil {
+		return false
+	}
+	support := textDocument.Completion.CompletionItem.LabelDetailsSupport
+	return support != nil && *support
+}

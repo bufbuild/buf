@@ -127,9 +127,11 @@ func TestClientDisconnectCancelsRequests(t *testing.T) {
 		protoPath, err := filepath.Abs("testdata/diagnostics/valid.proto")
 		require.NoError(t, err)
 		var serverStream *blockingWriteStream
-		clientJSONConn, _, serverJSONConn := setupLSPServerWithStream(t, protoPath, func(stream jsonrpc2.Stream) jsonrpc2.Stream {
-			serverStream = &blockingWriteStream{Stream: stream, unblock: make(chan struct{})}
-			return serverStream
+		clientJSONConn, _, serverJSONConn := setupLSPServerWithOptions(t, protoPath, lspTestOptions{
+			wrapStream: func(stream jsonrpc2.Stream) jsonrpc2.Stream {
+				serverStream = &blockingWriteStream{Stream: stream, unblock: make(chan struct{})}
+				return serverStream
+			},
 		})
 		// Unblock writes so that the cleanup can close the connections even
 		// if the server did not cancel the request.
