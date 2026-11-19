@@ -17,12 +17,9 @@ package buflintvalidate
 import (
 	"fmt"
 
-	"buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
-	"cel.dev/cel-go/cel"
 	"github.com/bufbuild/buf/private/pkg/protoencoding"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
-	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
 
 // This function is copied directly from protovalidate-go, except refactored to use protoencoding
@@ -60,54 +57,4 @@ func resolveExtension[C proto.Message](
 		return constraints, err
 	}
 	return constraints, protoencoding.NewWireUnmarshaler(resolver).Unmarshal(b, constraints)
-}
-
-func celTypeForStandardRuleMessageDescriptor(
-	ruleMessageDescriptor protoreflect.MessageDescriptor,
-) *cel.Type {
-	switch ruleMessageDescriptor.FullName() {
-	case (&validate.AnyRules{}).ProtoReflect().Descriptor().FullName():
-		return cel.AnyType
-	case (&validate.BoolRules{}).ProtoReflect().Descriptor().FullName():
-		return cel.BoolType
-	case (&validate.BytesRules{}).ProtoReflect().Descriptor().FullName():
-		return cel.BytesType
-	case (&validate.StringRules{}).ProtoReflect().Descriptor().FullName():
-		return cel.StringType
-	case
-		(&validate.Int32Rules{}).ProtoReflect().Descriptor().FullName(),
-		(&validate.Int64Rules{}).ProtoReflect().Descriptor().FullName(),
-		(&validate.SInt32Rules{}).ProtoReflect().Descriptor().FullName(),
-		(&validate.SInt64Rules{}).ProtoReflect().Descriptor().FullName(),
-		(&validate.SFixed32Rules{}).ProtoReflect().Descriptor().FullName(),
-		(&validate.SFixed64Rules{}).ProtoReflect().Descriptor().FullName(),
-		(&validate.EnumRules{}).ProtoReflect().Descriptor().FullName():
-		return cel.IntType
-	case
-		(&validate.UInt32Rules{}).ProtoReflect().Descriptor().FullName(),
-		(&validate.UInt64Rules{}).ProtoReflect().Descriptor().FullName(),
-		(&validate.Fixed32Rules{}).ProtoReflect().Descriptor().FullName(),
-		(&validate.Fixed64Rules{}).ProtoReflect().Descriptor().FullName():
-		return cel.UintType
-	case
-		(&validate.DoubleRules{}).ProtoReflect().Descriptor().FullName(),
-		(&validate.FloatRules{}).ProtoReflect().Descriptor().FullName():
-		return cel.DoubleType
-	case (&validate.MapRules{}).ProtoReflect().Descriptor().FullName():
-		// The key and value constraints are handled separately as field constraints, so we use
-		// cel.DynType for key and value here.
-		return cel.MapType(cel.DynType, cel.DynType)
-	case (&validate.RepeatedRules{}).ProtoReflect().Descriptor().FullName():
-		// The repeated type is handled separately as field constraints, so we use cel.DynType
-		// for the value type here.
-		return cel.ListType(cel.DynType)
-	case (&validate.DurationRules{}).ProtoReflect().Descriptor().FullName():
-		return cel.DurationType
-	case (&validate.TimestampRules{}).ProtoReflect().Descriptor().FullName():
-		return cel.TimestampType
-	case (&validate.FieldMaskRules{}).ProtoReflect().Descriptor().FullName():
-		return cel.ObjectType(string((&fieldmaskpb.FieldMask{}).ProtoReflect().Descriptor().FullName()))
-	}
-	// We default to returning nil if this does not match with one of the *Rule declarations.
-	return nil
 }
