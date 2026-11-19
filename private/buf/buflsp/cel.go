@@ -22,6 +22,8 @@ import (
 
 	celast "cel.dev/cel-go/common/ast"
 	"cel.dev/cel-go/common/operators"
+	"cel.dev/cel-go/common/types"
+	"github.com/bufbuild/protocompile/experimental/ir"
 	"github.com/bufbuild/protocompile/experimental/seq"
 	"github.com/bufbuild/protocompile/experimental/source"
 	"github.com/bufbuild/protocompile/experimental/token"
@@ -259,4 +261,17 @@ func findStandaloneFunctionName(celByteOffset int, funcName string, exprString s
 		return start, end, true
 	}
 	return -1, -1, false
+}
+
+// celMessageIRType returns the IR message named by the CEL type t, or zero if t
+// is not a message in file or its imports.
+func celMessageIRType(file *file, t *types.Type) ir.Type {
+	if t == nil || t.Kind() != types.StructKind {
+		return ir.Type{}
+	}
+	symbol := file.findSymbolByFullName(ir.FullName(t.TypeName()))
+	if symbol == nil || symbol.ir.Kind() != ir.SymbolKindMessage {
+		return ir.Type{}
+	}
+	return symbol.ir.AsType()
 }

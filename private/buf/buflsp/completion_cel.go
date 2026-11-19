@@ -815,19 +815,6 @@ func celIsListOrMap(t *types.Type) bool {
 	return t != nil && (t.Kind() == types.ListKind || t.Kind() == types.MapKind)
 }
 
-// celMessageIRType returns the IR message named by the CEL type t, or zero if t
-// is not a message in file or its imports.
-func celMessageIRType(file *file, t *types.Type) ir.Type {
-	if t == nil || t.Kind() != types.StructKind {
-		return ir.Type{}
-	}
-	symbol := file.findSymbolByFullName(ir.FullName(t.TypeName()))
-	if symbol == nil || symbol.ir.Kind() != ir.SymbolKindMessage {
-		return ir.Type{}
-	}
-	return symbol.ir.AsType()
-}
-
 // celIRPathType returns the type of expr, a path of fields from a protovalidate
 // variable such as `this.address`, by walking the IR, or nil if it is not one
 // or its root is an iteration variable of layers.

@@ -122,6 +122,29 @@ func TestCELDefinition(t *testing.T) {
 			expectedDefCharMax: 15,
 		},
 		{
+			// `city` of the comprehension variable in
+			// `this.all(address, address.city != '')` (line 59) refers to
+			// TestAddress.city, defined on line 51.
+			name:               "comprehension_variable_field_navigates_to_field",
+			line:               59,
+			character:          43, // start of "city" in `address.city`
+			expectedDefURI:     testURI,
+			expectedDefLine:    51, // string city = 1;
+			expectedDefCharMin: 9,
+			expectedDefCharMax: 13,
+		},
+		{
+			// `city` of the indexed element in `this[0].city` (line 59) refers to
+			// TestAddress.city, defined on line 51.
+			name:               "indexed_element_field_navigates_to_field",
+			line:               59,
+			character:          66, // start of "city" in `this[0].city`
+			expectedDefURI:     testURI,
+			expectedDefLine:    51, // string city = 1;
+			expectedDefCharMin: 9,
+			expectedDefCharMax: 13,
+		},
+		{
 			// predefined: `rule` in `expression: "rules.min_len <= uint(rule)"` (line 11)
 			// refers to the max_words extension, defined on line 9.
 			name:               "predefined_rule_navigates_to_extension",
