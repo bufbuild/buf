@@ -253,6 +253,16 @@ linters:
         text: "G115:"
       - linters:
           - gosec
+        # G115 checks for use of truncating conversions.
+        path: private/buf/buflsp/signature_help_cel.go
+        text: "G115:"
+      - linters:
+          - gosec
+        # G115 checks for use of truncating conversions.
+        path: private/buf/buflsp/signature_help_cel_test.go
+        text: "G115:"
+      - linters:
+          - gosec
         # G404 checks for weak random number generators. This test only shuffles its inputs.
         path: private/bufpkg/bufcheck/bufcheckserver/internal/bufcheckserverhandle/tag_ranges_test.go
         text: "G404:"

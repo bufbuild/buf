@@ -146,6 +146,9 @@ func (s *server) Initialize(
 			RenameProvider: &protocol.RenameOptions{
 				PrepareProvider: new(true),
 			},
+			SignatureHelpProvider: &protocol.SignatureHelpOptions{
+				TriggerCharacters: []string{"(", ","},
+			},
 			SemanticTokensProvider: &protocol.SemanticTokensOptions{
 				Legend: protocol.SemanticTokensLegend{
 					TokenTypes:     semanticTypeLegend,
@@ -584,6 +587,18 @@ func (s *server) Completion(
 		return nil, nil
 	}
 	return &protocol.CompletionList{Items: items}, nil
+}
+
+// SignatureHelp is the entry point for signature help in CEL expressions.
+func (s *server) SignatureHelp(
+	ctx context.Context,
+	params *protocol.SignatureHelpParams,
+) (*protocol.SignatureHelp, error) {
+	file := s.fileManager.Get(params.TextDocument.URI)
+	if file == nil {
+		return nil, nil
+	}
+	return getCELSignatureHelp(file, params.Position, s.celEnv), nil
 }
 
 // CompletionResolve is the entry point for resolving additional details for a completion item.

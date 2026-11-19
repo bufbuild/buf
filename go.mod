@@ -19,6 +19,7 @@ require (
 	connectrpc.com/connect/v2 v2.1.0
 	connectrpc.com/grpcreflect/v2 v2.0.0
 	connectrpc.com/otelconnect v0.11.0
+	github.com/antlr4-go/antlr/v4 v4.13.1
 	github.com/bufbuild/protocompile v0.14.2-0.20261211213419-020a6e5e1ae4
 	github.com/bufbuild/protoplugin v0.0.0-20261123142728-952b4b12a941
 	github.com/cli/browser v1.3.0
@@ -57,7 +58,6 @@ require (
 	buf.build/go/interrupt v1.1.0 // indirect
 	cel.dev/expr v0.27.0 // indirect
 	github.com/Microsoft/go-winio v0.6.4 // indirect
-	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/containerd/errdefs v1.0.0 // indirect
 	github.com/containerd/errdefs/pkg v0.3.0 // indirect

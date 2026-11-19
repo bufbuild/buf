@@ -1,0 +1,29 @@
+edition = "2023";
+
+package test.cel.v1;
+
+import "buf/validate/validate.proto";
+
+// Predefined rules bind `rule` to the extension value, here a list.
+extend buf.validate.StringRules {
+  repeated int32 signature_help_lens = 80048954 [(buf.validate.predefined).cel = {
+    id: "signature_help.rule"
+    expression: "size(rule) > 0"
+  }];
+}
+
+message SignatureHelpTest {
+  string name = 1 [
+    (buf.validate.field).cel_expression = "size(this) > 0",
+    (buf.validate.field).cel_expression = "this.size() > 1",
+    (buf.validate.field).cel_expression = "this.substring(1, 3) != ''",
+    (buf.validate.field).cel_expression = "size(string(42)) > 0",
+    (buf.validate.field).cel_expression = "this != ''",
+    (buf.validate.field).cel_expression = "this.isEmail()",
+    (buf.validate.field).cel_expression = "unknown_fn(this) != ''",
+    (buf.validate.field).cel_expression = "size( ",
+    (buf.validate.field).cel_expression = "matches(this, ",
+    (buf.validate.field).cel_expression = "(1 + 2) > 0"
+  ];
+  map<string, string> labels = 2 [(buf.validate.field).cel_expression = "size(this) > 2"];
+}
