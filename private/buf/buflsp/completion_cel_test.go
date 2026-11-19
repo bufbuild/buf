@@ -69,6 +69,11 @@ func TestCELCompletion(t *testing.T) {
 	// 239:  `    expression: "this.create_time < this."`                              (MultiThisHolder — second this after operator)
 	// 243:  `    expression: "this.create_time < this.up"`                            (MultiThisHolder — second this with prefix)
 	// 253:  `    expression: "in"`                                                    (InOperatorHolder — "in" is an operator, not a function)
+	// 264:  `    expression: "this.items.map(item, item.label).all(label, label."`    (ChainedMapHolder — chained on map, string element)
+	// 268:  `    expression: "this.items.map(item, item.addresses).all(addresses, addresses."` (ChainedMapHolder — chained on map, list element)
+	// 279:  `    expression: "this.locations.all(key, key."`                         (MapRangeHolder — iteration over map keys)
+	// 290:  `    expression: "this.items.all(x, x.addresses.all(x, x."`              (ShadowedIterHolder — shadowed iteration variable)
+	// 301:  `    expression: "this.items.all(x, x.label != '') && this.items.all(y, y."` (JoinedComprehensionHolder — after a closed comprehension)
 	//
 	// cel_completion_extend.proto (0-indexed lines):
 	//  15:  `      expression: "this."`                                             (predefined; this is the string field value)
@@ -392,21 +397,18 @@ func TestCELCompletion(t *testing.T) {
 		},
 		{
 			// Well-known type field: cursor at closing `"` of `"this."` on a
-			// google.protobuf.Timestamp field. The proto fields (seconds, nanos)
-			// and CEL Timestamp methods (getFullYear, getHours, etc.) should be offered.
-			// This exercises the IR path for WKT completions, which is distinct from
-			// the `now.` test that resolves Timestamp via the CEL static environment.
+			// google.protobuf.Timestamp field. CEL treats it as a timestamp, so its
+			// methods (getFullYear, getHours, etc.) are offered, and not the proto
+			// fields (seconds, nanos), which a timestamp does not support selecting.
 			name:      "wkt_timestamp_field_dot_completions",
 			line:      165,
 			character: 22, // closing `"` after `this.`
 			expectedContains: []string{
-				"seconds",
-				"nanos",
 				"getFullYear",
 				"getHours",
 				"getMonth",
 			},
-			expectedNotContains: []string{"city", "country", "zip_code"},
+			expectedNotContains: []string{"seconds", "nanos", "city", "country", "zip_code"},
 		},
 		{
 			// Oneof field completions: cursor at closing `"` of `"this."` in a
@@ -529,6 +531,49 @@ func TestCELCompletion(t *testing.T) {
 			line:                253,
 			character:           19, // closing `"` after `in`
 			expectedNotContains: []string{"in"},
+		},
+		{
+			// Chained on map(): `label` is bound to the result of the transform,
+			// a string, and not to an Item.
+			name:                "chained_map_iter_var",
+			line:                264,
+			character:           67, // closing `"` after `...all(label, label.`
+			expectedContains:    []string{"startsWith", "contains"},
+			expectedNotContains: []string{"label", "addresses", "all"},
+		},
+		{
+			// Chained on map() with a list transform: `addresses` is a list of
+			// Address, so list methods and macros are offered, not Address fields.
+			name:                "chained_map_list_iter_var",
+			line:                268,
+			character:           79, // closing `"` after `...all(addresses, addresses.`
+			expectedContains:    []string{"size", "all", "exists"},
+			expectedNotContains: []string{"city", "label", "startsWith"},
+		},
+		{
+			// A comprehension over a map binds its iteration variable to the keys.
+			name:                "map_range_iter_var",
+			line:                279,
+			character:           45, // closing `"` after `...all(key, key.`
+			expectedContains:    []string{"startsWith", "contains"},
+			expectedNotContains: []string{"city", "country"},
+		},
+		{
+			// The inner `x` shadows the outer `x`, an Item, and is an Address.
+			name:                "shadowed_iter_var",
+			line:                290,
+			character:           56, // closing `"` after `...all(x, x.`
+			expectedContains:    []string{"city", "country"},
+			expectedNotContains: []string{"label", "addresses"},
+		},
+		{
+			// The first all() is closed before `&&`, so `y` is bound to the
+			// elements of the second range, Items.
+			name:                "joined_comprehension_iter_var",
+			line:                301,
+			character:           73, // closing `"` after `...all(y, y.`
+			expectedContains:    []string{"label", "addresses"},
+			expectedNotContains: []string{"startsWith"},
 		},
 		{
 			name:                "predefined_this_dot",
@@ -733,4 +778,32 @@ func TestCELCompletion(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestCELCompletionInvalidFile tests completion in a file that protodesc
+// rejects, whose types are not registered with CEL, so the receiver's type
+// comes from the IR.
+func TestCELCompletionInvalidFile(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	testProtoPath, err := filepath.Abs("testdata/completion/cel_completion_invalid.proto")
+	require.NoError(t, err)
+	clientJSONConn, testURI := setupLSPServer(t, testProtoPath)
+
+	var completionList *protocol.CompletionList
+	_, err = clientJSONConn.Call(ctx, protocol.MethodTextDocumentCompletion, protocol.CompletionParams{
+		TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+			TextDocument: protocol.TextDocumentIdentifier{URI: testURI},
+			Position:     protocol.Position{Line: 17, Character: 30}, // closing `"` after `this.address.`
+		},
+	}, &completionList)
+	require.NoError(t, err)
+	require.NotNil(t, completionList)
+	labels := make([]string, 0, len(completionList.Items))
+	for _, item := range completionList.Items {
+		labels = append(labels, item.Label)
+	}
+	assert.Contains(t, labels, "city")
+	assert.Contains(t, labels, "country")
 }

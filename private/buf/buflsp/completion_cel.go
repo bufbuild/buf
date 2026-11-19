@@ -85,38 +85,26 @@ func getCELCompletionItems(
 			exprCELEnv := exprInfo.celEnv(file, celEnv)
 
 			// Determine the content to analyze for member access by stripping outer
-			// context layers: comprehension bodies first (to capture the iter var type),
-			// then has() macro arguments.
+			// context layers: comprehension bodies first (to bind their iteration
+			// variables), then has() macro arguments.
 			memberAccessContent := celContent
-			vars := exprInfo.celVariableIRTypes()
-			iterVars := map[string]bool{}
-
-			// Peel comprehension layers from outermost to innermost.
-			// Each iteration resolves the range expression (using all known variables
-			// accumulated so far) to bind the iteration variable, then advances
-			// memberAccessContent into the body expression for the next pass.
-			//
-			// lastRangeType tracks the element type from the previous layer. In chained
-			// comprehensions (e.g. "list.filter(x, pred).all(y, y."), the inner macro's
-			// range candidate is the predicate expression "pred" which cannot be resolved
-			// as a type. In that case we fall back to the previous element type because
-			// filter/map/all preserve the element type of the input list.
-			var lastRangeType ir.Type
+			var layers []celComprehensionLayer
 			for {
-				rangeExpr, iterVar, body, inBody := celParseIteratorBody(memberAccessContent)
+				layer, closes, chained, body, inBody := celParseIteratorBody(memberAccessContent)
 				if !inBody {
 					break
 				}
-				rangeType, _ := celResolveExprType(rangeExpr, vars)
-				if rangeType.IsZero() {
-					rangeType = lastRangeType
+				// The layers that the range closes are no longer in scope. In a
+				// chain such as "list.map(x, x.name).all(y, y.", the range of the
+				// second layer is parsed as "x.name", and is the whole call.
+				for ; closes > 0 && len(layers) > 0; closes-- {
+					closed := layers[len(layers)-1]
+					layers = layers[:len(layers)-1]
+					if chained {
+						layer.rangeExpr = "(" + closed.rangeExpr + ")." + closed.macro + "(" + closed.iterVar + ", " + layer.rangeExpr + ")"
+					}
 				}
-				iterVars[iterVar] = true
-				delete(vars, iterVar)
-				if !rangeType.IsZero() {
-					vars[iterVar] = rangeType
-					lastRangeType = rangeType
-				}
+				layers = append(layers, layer)
 				memberAccessContent = body
 			}
 
@@ -131,56 +119,17 @@ func getCELCompletionItems(
 			// a member name. Handles both "this." and "this.ci" (prefix "ci").
 			if receiverExpr, memberPrefix, ok := celParseMemberAccess(memberAccessContent); ok {
 				var items []protocol.CompletionItem
-
-				// Try CEL compile to determine receiver type (works for variables like "now").
-				var receiverCELType *types.Type
-				if !iterVars[celRootIdent(receiverExpr)] {
-					if ast, iss := exprCELEnv.Compile(receiverExpr); iss.Err() == nil {
-						receiverCELType = ast.OutputType()
-					}
+				receiverCELType := celTypeInLayers(exprCELEnv, layers, receiverExpr)
+				if receiverCELType == nil {
+					receiverCELType = celIRPathType(exprInfo, layers, receiverExpr)
 				}
-
-				// Resolve via proto IR for field names and type mapping.
-				var isListOrMapReceiver bool
-				irType, isCollection := celResolveExprType(receiverExpr, vars)
-				if !irType.IsZero() {
-					if _, member := exprInfo.celVariable(receiverExpr); !iterVars[receiverExpr] && (member.IsMap() || member.IsRepeated()) {
-						if receiverCELType == nil {
-							receiverCELType = celMemberType(irType, member)
-						}
-						irType = ir.Type{}
-						isListOrMapReceiver = true
-					} else if isCollection {
-						// Path through a repeated or map field (e.g., "this.items."):
-						// offer collection methods rather than element field names.
-						if receiverCELType == nil {
-							if irType.IsMessage() && irType.IsMapEntry() {
-								receiverCELType = celMapEntryToCELType(irType)
-							} else {
-								receiverCELType = types.NewListType(celProtoTypeToExprType(irType))
-							}
-						}
-						irType = ir.Type{}
-						isListOrMapReceiver = true
-					}
-					if !irType.IsZero() {
-						if receiverCELType == nil {
-							receiverCELType = celProtoTypeToExprType(irType)
-						}
-						if irType.IsMessage() {
-							items = append(items, celProtoFieldCompletionItems(irType)...)
-						}
-					}
-				}
-
-				if receiverCELType != nil {
-					switch receiverCELType.Kind() {
-					case types.ListKind, types.MapKind:
-						isListOrMapReceiver = true
-					}
+				// The fields of a message receiver come from its IR, which has
+				// their documentation.
+				if messageType := celMessageIRType(file, receiverCELType); !messageType.IsZero() {
+					items = append(items, celProtoFieldCompletionItems(messageType)...)
 				}
 				items = append(items, celMemberCompletionItems(exprCELEnv, receiverCELType)...)
-				if isListOrMapReceiver {
+				if celIsListOrMap(receiverCELType) {
 					items = append(items, celMemberMacroCompletionItems()...)
 				}
 				return celFilterByPrefix(items, memberPrefix)
@@ -350,14 +299,17 @@ var celIteratorMacros = []string{"all", "exists", "exists_one", "filter", "map"}
 // comprehension macro call (all, exists, filter, map, etc.).
 // It finds the leftmost (outermost) such macro in celContent so that callers can
 // process comprehension layers from outer to inner by calling it in a loop.
-// Returns the range expression, the iteration variable name, and the body content
-// (the expression fragment after the separating comma), or ok=false if not matched.
+// Returns the comprehension layer, the number of enclosing layers its range
+// closes, whether it is chained on the last of them, and the body content (the
+// expression fragment after the separating comma), or ok=false if not matched.
 // Examples:
 //
-//	"this.items.filter(addr, addr."  → ("this.items", "addr", "addr.", true)
-//	"items.all(x, x.name"            → ("items", "x", "x.name", true)
-//	"this.filter("                   → ("", "", "", false)  — no comma yet
-func celParseIteratorBody(celContent string) (rangeExpr, iterVar, bodyContent string, ok bool) {
+//	"this.items.filter(addr, addr."   → ({"this.items", "addr", "filter"}, 0, false, "addr.", true)
+//	"items.all(x, x.name"             → ({"items", "x", "all"}, 0, false, "x.name", true)
+//	"x.name).all(y, y."               → ({"x.name", "y", "all"}, 1, true, "y.", true)
+//	"x.ok) && this.items.all(y, y."   → ({"this.items", "y", "all"}, 1, false, "y.", true)
+//	"this.filter("                    → ({}, 0, false, "", false)  — no comma yet
+func celParseIteratorBody(celContent string) (layer celComprehensionLayer, closes int, chained bool, bodyContent string, ok bool) {
 	// Find the leftmost occurrence of any comprehension macro pattern.
 	bestIdx := -1
 	bestMacro := ""
@@ -371,37 +323,45 @@ func celParseIteratorBody(celContent string) (rangeExpr, iterVar, bodyContent st
 		}
 	}
 	if bestIdx < 0 {
-		return "", "", "", false
+		return celComprehensionLayer{}, 0, false, "", false
 	}
 	pattern := "." + bestMacro + "("
 	afterParen := celContent[bestIdx+len(pattern):]
 	beforeComma, afterComma, hasComma := strings.Cut(afterParen, ",")
 	if !hasComma {
-		return "", "", "", false
+		return celComprehensionLayer{}, 0, false, "", false
 	}
 	candidate := strings.TrimSpace(beforeComma)
 	if candidate == "" {
-		return "", "", "", false
+		return celComprehensionLayer{}, 0, false, "", false
 	}
 	// Iteration variable must be a plain identifier with no operators or parens.
 	for i := 0; i < len(candidate); i++ {
 		if !celIsIdentChar(candidate[i]) {
-			return "", "", "", false
+			return celComprehensionLayer{}, 0, false, "", false
 		}
 	}
 	body := strings.TrimLeft(afterComma, " \t\r\n")
 	rangeCandidate := strings.TrimRight(celContent[:bestIdx], " \t\r\n")
-	// Strip unbalanced trailing closing parens. These appear when this expression
-	// is itself the body of an outer comprehension that was already peeled — e.g.
-	// "this.items.filter(item, item.addresses).all(addr, addr." yields a range
-	// candidate of "item.addresses)" with one unmatched ")".
-	opens := strings.Count(rangeCandidate, "(")
-	closes := strings.Count(rangeCandidate, ")")
-	for closes > opens && strings.HasSuffix(rangeCandidate, ")") {
+	// Unbalanced closing parens close comprehensions that were already peeled.
+	// Trailing ones appear when this expression is chained on them — e.g.
+	// "this.items.filter(item, item.zip_code > 0).all(addr, addr." yields a range
+	// candidate of "item.zip_code > 0)" with one unmatched ")". Otherwise they
+	// end before an operator, as in "x.ok) && this.items", whose range is the
+	// receiver of the macro.
+	unmatched := strings.Count(rangeCandidate, ")") - strings.Count(rangeCandidate, "(")
+	for unmatched > closes && strings.HasSuffix(rangeCandidate, ")") {
 		rangeCandidate = strings.TrimRight(rangeCandidate[:len(rangeCandidate)-1], " \t\r\n")
-		closes--
+		closes++
 	}
-	return rangeCandidate, candidate, body, true
+	chained = closes > 0
+	if !chained {
+		if receiver := celExtractReceiver(rangeCandidate); receiver != "" {
+			rangeCandidate = receiver
+		}
+		closes = max(unmatched, 0)
+	}
+	return celComprehensionLayer{rangeExpr: rangeCandidate, iterVar: candidate, macro: bestMacro}, closes, chained, body, true
 }
 
 // celCurrentPrefix extracts the identifier being typed at the end of celContent.
@@ -427,80 +387,6 @@ func celFilterByPrefix(items []protocol.CompletionItem, prefix string) []protoco
 		}
 	}
 	return filtered
-}
-
-// celResolveExprType resolves a CEL expression to its ir.Type, supporting both
-// dot access ("this.field.sub") and bracket-index notation ("this.items[0]" or
-// "this.locations[\"key\"]"). The second return value is true when the final
-// navigation step traverses a repeated or map field, indicating the returned type
-// is the element type of a list or map (so callers can offer collection methods
-// rather than individual field names).
-//
-// Examples (with vars = {"this": LocationType, "addr": AddressType}):
-//
-//	"this.address.city"          → (string, false)
-//	"this.items"                 → (Address, true)   // repeated field
-//	"this.items[0]"              → (Address, false)  // element after indexing
-//	"this.locations[\"home\"]" → (Address, false)  // map-value after indexing
-//	"addr.zip_code"              → (int32, false)
-func celResolveExprType(expr string, vars map[string]ir.Type) (ir.Type, bool) {
-	expr = strings.TrimSpace(expr)
-	if expr == "" {
-		return ir.Type{}, false
-	}
-
-	// Handle bracket-index access: receiver[expr].
-	// After indexing, the result is always a single element (not a collection).
-	if strings.HasSuffix(expr, "]") {
-		bracketOpen := strings.LastIndex(expr, "[")
-		if bracketOpen < 0 {
-			return ir.Type{}, false
-		}
-		receiverType, _ := celResolveExprType(expr[:bracketOpen], vars)
-		if receiverType.IsZero() {
-			return ir.Type{}, false
-		}
-		if receiverType.IsMessage() && receiverType.IsMapEntry() {
-			// Map indexing: return the map value element type.
-			_, valueMember := receiverType.EntryFields()
-			if valueMember.IsZero() {
-				return ir.Type{}, false
-			}
-			return valueMember.Element(), false
-		}
-		// List indexing: the receiver is already the element type.
-		return receiverType, false
-	}
-
-	// Handle dot access: split on the last dot.
-	dotIdx := strings.LastIndex(expr, ".")
-	if dotIdx < 0 {
-		// Simple root variable lookup.
-		t, ok := vars[expr]
-		if !ok {
-			return ir.Type{}, false
-		}
-		return t, false
-	}
-
-	fieldName := strings.TrimSpace(expr[dotIdx+1:])
-	receiverExpr := expr[:dotIdx]
-	if fieldName == "" {
-		return ir.Type{}, false
-	}
-
-	receiverType, _ := celResolveExprType(receiverExpr, vars)
-	if receiverType.IsZero() || !receiverType.IsMessage() {
-		return ir.Type{}, false
-	}
-
-	member := receiverType.MemberByName(fieldName)
-	if member.IsZero() {
-		return ir.Type{}, false
-	}
-
-	// Return element type and whether this step crosses a collection boundary.
-	return member.Element(), member.IsRepeated() || member.IsMap()
 }
 
 // celProtoTypeToExprType maps a proto ir.Type to the corresponding CEL *types.Type.
@@ -913,4 +799,75 @@ func celFormatOverloadSignature(name string, o *decls.OverloadDecl) string {
 	}
 	result := o.ResultType().String()
 	return fmt.Sprintf("%s%s(%s) -> %s", prefix, name, strings.Join(parts, ", "), result)
+}
+
+// celComprehensionLayer is a comprehension the cursor is in the body of, such
+// as `this.items.all(item, ` with rangeExpr "this.items", iterVar "item", and
+// macro "all".
+type celComprehensionLayer struct {
+	rangeExpr string
+	iterVar   string
+	macro     string
+}
+
+// celIsListOrMap reports whether t is a CEL list or map type.
+func celIsListOrMap(t *types.Type) bool {
+	return t != nil && (t.Kind() == types.ListKind || t.Kind() == types.MapKind)
+}
+
+// celMessageIRType returns the IR message named by the CEL type t, or zero if t
+// is not a message in file or its imports.
+func celMessageIRType(file *file, t *types.Type) ir.Type {
+	if t == nil || t.Kind() != types.StructKind {
+		return ir.Type{}
+	}
+	symbol := file.findSymbolByFullName(ir.FullName(t.TypeName()))
+	if symbol == nil || symbol.ir.Kind() != ir.SymbolKindMessage {
+		return ir.Type{}
+	}
+	return symbol.ir.AsType()
+}
+
+// celIRPathType returns the type of expr, a path of fields from a protovalidate
+// variable such as `this.address`, by walking the IR, or nil if it is not one
+// or its root is an iteration variable of layers.
+func celIRPathType(exprInfo celExpressionInfo, layers []celComprehensionLayer, expr string) *types.Type {
+	names := strings.Split(expr, ".")
+	for i, name := range names {
+		name = strings.TrimSpace(name)
+		if name == "" || celCurrentPrefix(name) != name {
+			return nil
+		}
+		names[i] = name
+	}
+	if slices.ContainsFunc(layers, func(layer celComprehensionLayer) bool { return layer.iterVar == names[0] }) {
+		return nil
+	}
+	return celMemberType(exprInfo.celIRPath(names[0], names[1:]))
+}
+
+// celTypeInLayers returns the type of expr in the body of the comprehensions
+// layers, or nil if it does not type-check.
+//
+// The environment does not declare iteration variables, so expr is checked
+// nested in a map over each layer's range, as in
+// `this.items.map(item, item.address)`, which binds them with CEL's own scoping,
+// shadowing included. The result is a list for each layer, around the type of
+// expr.
+func celTypeInLayers(env *cel.Env, layers []celComprehensionLayer, expr string) *types.Type {
+	for _, layer := range slices.Backward(layers) {
+		expr = "(" + layer.rangeExpr + ").map(" + layer.iterVar + ", " + expr + ")"
+	}
+	ast, issues := env.Compile(expr)
+	if issues.Err() != nil {
+		return nil
+	}
+	exprType := ast.OutputType()
+	for range layers {
+		if exprType.Kind() != types.ListKind {
+			return nil
+		}
+		exprType = exprType.Parameters()[0]
+	}
+	return exprType
 }

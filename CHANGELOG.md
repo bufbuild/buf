@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- No changes yet.
+- Fix LSP completion offering the proto fields `seconds` and `nanos` on a CEL timestamp.
 
 ## [v1.76.0] - 2026-12-03
 

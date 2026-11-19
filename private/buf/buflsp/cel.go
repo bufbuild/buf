@@ -34,15 +34,6 @@ func celIsIdentChar(c byte) bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
 }
 
-func celRootIdent(expr string) string {
-	expr = strings.TrimSpace(expr)
-	end := 0
-	for end < len(expr) && celIsIdentChar(expr[end]) {
-		end++
-	}
-	return expr[:end]
-}
-
 func isCELKeyword(name string) bool {
 	return slices.Contains(celKeywords, name)
 }

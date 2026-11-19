@@ -50,22 +50,32 @@ func (e celExpressionInfo) celVariable(name string) (ir.Type, ir.Member) {
 	return ir.Type{}, ir.Member{}
 }
 
+// celIRPath returns the type and member of the last field of names, a path of
+// fields from the protovalidate variable root, by walking the IR, or zeros if
+// the path does not resolve. With no names, it returns those of root. It
+// resolves a path the checker cannot type, as in an expression that does not
+// type-check or a file whose types protodesc rejects.
+func (e celExpressionInfo) celIRPath(root string, names []string) (ir.Type, ir.Member) {
+	irType, member := e.celVariable(root)
+	for _, name := range names {
+		if !irType.IsMessage() || member.IsRepeated() || member.IsMap() {
+			return ir.Type{}, ir.Member{}
+		}
+		member = irType.MemberByName(name)
+		if member.IsZero() {
+			return ir.Type{}, ir.Member{}
+		}
+		irType = member.Element()
+	}
+	return irType, member
+}
+
 func (e celExpressionInfo) celDeclares(name string) bool {
 	switch name {
 	case "rule", "rules":
 		return e.predefined
 	}
 	return true
-}
-
-func (e celExpressionInfo) celVariableIRTypes() map[string]ir.Type {
-	vars := map[string]ir.Type{}
-	for _, name := range celVariableNames {
-		if irType, _ := e.celVariable(name); !irType.IsZero() {
-			vars[name] = irType
-		}
-	}
-	return vars
 }
 
 func (e celExpressionInfo) celEnv(file *file, base *cel.Env) *cel.Env {

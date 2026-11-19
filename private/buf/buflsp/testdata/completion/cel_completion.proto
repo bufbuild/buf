@@ -158,8 +158,8 @@ message CELCompletionIterNested {
 }
 
 // WKTHolder exercises completions on well-known-type fields.
-// Completing `this.` on a google.protobuf.Timestamp field should offer both
-// the proto fields (seconds, nanos) and CEL Timestamp methods (getFullYear, etc.).
+// Completing `this.` on a google.protobuf.Timestamp field should offer the CEL
+// Timestamp methods (getFullYear, etc.), and not the proto fields (seconds, nanos).
 message WKTHolder {
   google.protobuf.Timestamp created_at = 1 [(buf.validate.field).cel = {
     id: "wkt.created_at"
@@ -252,5 +252,53 @@ message InOperatorHolder {
   option (buf.validate.message).cel = {
     id: "in.operator"
     expression: "in"
+  };
+}
+
+// ChainedMapHolder exercises completions in comprehensions chained on map(),
+// whose result has the type of its transform rather than of the range.
+message ChainedMapHolder {
+  repeated Item items = 1;
+
+  option (buf.validate.message).cel = {
+    id: "chained.map"
+    expression: "this.items.map(item, item.label).all(label, label."
+  };
+  option (buf.validate.message).cel = {
+    id: "chained.map.list"
+    expression: "this.items.map(item, item.addresses).all(addresses, addresses."
+  };
+}
+
+// MapRangeHolder exercises completions on the iteration variable of a
+// comprehension over a map, which is bound to the map's keys.
+message MapRangeHolder {
+  map<string, Address> locations = 1;
+
+  option (buf.validate.message).cel = {
+    id: "map.range"
+    expression: "this.locations.all(key, key."
+  };
+}
+
+// ShadowedIterHolder exercises completions on an iteration variable that
+// shadows the iteration variable of an enclosing comprehension.
+message ShadowedIterHolder {
+  repeated Item items = 1;
+
+  option (buf.validate.message).cel = {
+    id: "shadowed.iter"
+    expression: "this.items.all(x, x.addresses.all(x, x."
+  };
+}
+
+// JoinedComprehensionHolder exercises completions in a comprehension that
+// follows another one joined by an operator, which is no longer in scope.
+message JoinedComprehensionHolder {
+  repeated Item items = 1;
+
+  option (buf.validate.message).cel = {
+    id: "joined.comp"
+    expression: "this.items.all(x, x.label != '') && this.items.all(y, y."
   };
 }
