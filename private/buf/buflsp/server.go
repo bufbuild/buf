@@ -421,7 +421,7 @@ func (s *server) DidDeleteFiles(
 			s.bufLockManager.Close(fileURI)
 		default:
 			if file := s.fileManager.Get(fileURI); file != nil {
-				file.Close(ctx)
+				s.lsp.workspaceManager.RemoveFile(ctx, file)
 			}
 		}
 	}

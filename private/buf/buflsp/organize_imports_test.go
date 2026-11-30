@@ -390,6 +390,75 @@ import "types/existing_field.proto";
 	)
 }
 
+func TestCodeAction_OrganizeImportsAfterReindex(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		notify func(t *testing.T, clientJSONConn jsonrpc2.Conn, workspaceDir string, testURI uri.URI)
+	}{
+		{
+			name: "save",
+			notify: func(t *testing.T, clientJSONConn jsonrpc2.Conn, _ string, testURI uri.URI) {
+				err := clientJSONConn.Notify(t.Context(), protocol.MethodTextDocumentDidSave, &protocol.DidSaveTextDocumentParams{
+					TextDocument: protocol.TextDocumentIdentifier{URI: testURI},
+				})
+				require.NoError(t, err)
+			},
+		},
+		{
+			name: "open_buf_gen_yaml",
+			notify: func(t *testing.T, clientJSONConn jsonrpc2.Conn, workspaceDir string, _ uri.URI) {
+				bufGenYAMLPath := filepath.Join(workspaceDir, "buf.gen.yaml")
+				bufGenYAML := "version: v2\n"
+				require.NoError(t, os.WriteFile(bufGenYAMLPath, []byte(bufGenYAML), 0o600))
+				err := clientJSONConn.Notify(t.Context(), protocol.MethodTextDocumentDidOpen, &protocol.DidOpenTextDocumentParams{
+					TextDocument: protocol.TextDocumentItem{
+						URI:        uri.File(bufGenYAMLPath),
+						LanguageID: "yaml",
+						Version:    1,
+						Text:       bufGenYAML,
+					},
+				})
+				require.NoError(t, err)
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			workspaceDir := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(workspaceDir, "buf.yaml"), []byte("version: v2\n"), 0o600))
+			testProtoPath := filepath.Join(workspaceDir, "a.proto")
+			require.NoError(t, os.WriteFile(testProtoPath, []byte(`syntax = "proto3";
+
+package test.v1;
+
+message A {
+  test.v1.B b = 1;
+}
+`), 0o600))
+			clientJSONConn, testURI := setupLSPServer(t, testProtoPath)
+			require.Nil(t, requestOrganizeImports(t, clientJSONConn, testURI))
+
+			require.NoError(t, os.WriteFile(filepath.Join(workspaceDir, "b.proto"), []byte(`syntax = "proto3";
+
+package test.v1;
+
+message B {}
+`), 0o600))
+			test.notify(t, clientJSONConn, workspaceDir, testURI)
+
+			organizeImportsAction := requestOrganizeImports(t, clientJSONConn, testURI)
+			require.NotNil(t, organizeImportsAction)
+			edits := organizeImportsAction.Edit.Changes[testURI]
+			require.Len(t, edits, 1)
+			assert.Equal(t, "\nimport \"b.proto\";\n", edits[0].NewText)
+		})
+	}
+}
+
 func testCodeActionOrganizeImports(t *testing.T, filename string, expectedEdits []protocol.TextEdit) {
 	t.Run(filename, func(t *testing.T) {
 		t.Parallel()

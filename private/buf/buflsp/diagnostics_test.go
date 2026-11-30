@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -601,6 +602,52 @@ func TestDiagnosticsClearedOnDelete(t *testing.T) {
 			return len(p.Diagnostics) == 0
 		})
 		assert.Empty(t, cleared.Diagnostics, "stale diagnostics should be cleared after file delete")
+	})
+}
+
+func TestDiagnosticsRefreshedOnDeleteImport(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		workspaceDir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(workspaceDir, "buf.yaml"), []byte("version: v2\n"), 0o600))
+		protoPath := filepath.Join(workspaceDir, "a.proto")
+		require.NoError(t, os.WriteFile(protoPath, []byte(`syntax = "proto3";
+
+package test.v1;
+
+import "b.proto";
+
+message A {
+  B b = 1;
+}
+`), 0o600))
+		importPath := filepath.Join(workspaceDir, "b.proto")
+		require.NoError(t, os.WriteFile(importPath, []byte(`syntax = "proto3";
+
+package test.v1;
+
+message B {}
+`), 0o600))
+
+		clientJSONConn, testURI, capture := setupLSPServerWithDiagnostics(t, protoPath)
+
+		hasError := func(params *protocol.PublishDiagnosticsParams) bool {
+			return slices.ContainsFunc(params.Diagnostics, func(diagnostic protocol.Diagnostic) bool {
+				return diagnostic.Severity == protocol.DiagnosticSeverityError
+			})
+		}
+		capture.wait(t, testURI, func(params *protocol.PublishDiagnosticsParams) bool {
+			return !hasError(params)
+		})
+
+		require.NoError(t, os.Remove(importPath))
+		err := clientJSONConn.Notify(t.Context(), protocol.MethodWorkspaceDidDeleteFiles, &protocol.DeleteFilesParams{
+			Files: []protocol.FileDelete{{URI: string(uri.File(importPath))}},
+		})
+		require.NoError(t, err)
+
+		capture.wait(t, testURI, hasError)
 	})
 }
 

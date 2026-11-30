@@ -23,6 +23,7 @@ import (
 	"io"
 	"iter"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -170,7 +171,11 @@ func (f *file) Update(ctx context.Context, version int32, text string) {
 	f.version = version
 	f.file = source.NewFile(f.uri.FsPath(), text)
 	f.hasText = true
+	f.Refresh(ctx)
+}
 
+// Refresh recompiles the file and republishes its diagnostics.
+func (f *file) Refresh(ctx context.Context) {
 	f.CancelChecks(ctx)
 	f.RefreshIR(ctx)
 	f.IndexSymbols(ctx)
@@ -253,43 +258,8 @@ func (f *file) RefreshIR(ctx context.Context) {
 	f.celTypesEnv = nil
 	f.irReport = nil
 
-	// Opener creates a cached view of all files in the workspace.
-	pathToFiles := f.workspace.PathToFile()
-	files := make([]*file, 0, len(pathToFiles))
-	var evictQueryKeys []any
-
-	openerMap := f.lsp.opener.Get()
-	for path, file := range pathToFiles {
-		current := openerMap[path]
-		// If there is no entry for the current path or if the file content has changed, we
-		// update the opener and evict stale [queries.File] queries.
-		if current == nil || current.Text() != file.file.Text() {
-			openerMap[path] = file.file
-			if current != nil {
-				// This indicates the file content has changed, so we evict the query file keys.
-				evictQueryKeys = append(evictQueryKeys, file.queryFileKeys()...)
-			}
-		}
-		files = append(files, file)
-	}
-
-	// Remove paths that are no longer in the current workspace and evict stale query keys.
-	for path := range openerMap {
-		if _, ok := pathToFiles[path]; !ok {
-			delete(openerMap, path)
-		}
-	}
-	f.lsp.queryExecutor.Evict(evictQueryKeys...)
-
-	queries := xslices.Map(files, func(file *file) incremental.Query[*ir.File] {
-		return file.queryIR()
-	})
-
-	results, diagnosticReport, err := incremental.Run(
-		ctx,
-		f.lsp.queryExecutor,
-		queries...,
-	)
+	files := slices.Collect(maps.Values(f.workspace.PathToFile()))
+	diagnosticReport, err := f.workspace.compile(ctx, files)
 	if err != nil {
 		f.lsp.logger.Error(
 			"failed to parse IR for file",
@@ -299,10 +269,7 @@ func (f *file) RefreshIR(ctx context.Context) {
 		)
 		return
 	}
-
-	for i, file := range files {
-		file.ir = results[i].Value
-		file.celTypesEnv = nil
+	for _, file := range files {
 		if f != file {
 			// Update symbols for imports.
 			file.IndexSymbols(ctx)

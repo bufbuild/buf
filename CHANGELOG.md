@@ -2,7 +2,8 @@
 
 ## [Unreleased]
 
-- Fix an LSP crash when organizing imports in a workspace with a file that fails to build.
+- Fix LSP crashes in completion and organize imports, and organize imports missing imports, when a
+  workspace file fails to build or files are added to a workspace that is already open.
 - Fix the `PROTOVALIDATE` lint rule to check constant arguments to `duration`, `timestamp`, and
   `matches` in CEL expressions, such as `duration('1d')` or an invalid regex, which otherwise only
   fail when the rules are evaluated.

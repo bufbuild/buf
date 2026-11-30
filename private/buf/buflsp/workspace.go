@@ -21,14 +21,20 @@ import (
 	"io"
 	"iter"
 	"log/slog"
+	"maps"
+	"slices"
 
 	"buf.build/go/standard/xlog/xslog"
+	"buf.build/go/standard/xslices"
 	"github.com/bufbuild/buf/private/buf/bufctl"
 	"github.com/bufbuild/buf/private/buf/bufworkspace"
 	"github.com/bufbuild/buf/private/bufpkg/bufcheck"
 	"github.com/bufbuild/buf/private/bufpkg/bufmodule"
 	"github.com/bufbuild/buf/private/pkg/normalpath"
 	"github.com/bufbuild/buf/private/pkg/storage"
+	"github.com/bufbuild/protocompile/experimental/incremental"
+	"github.com/bufbuild/protocompile/experimental/ir"
+	"github.com/bufbuild/protocompile/experimental/report"
 	"go.lsp.dev/uri"
 )
 
@@ -87,6 +93,29 @@ func (w *workspaceManager) Cleanup(ctx context.Context) {
 		w.workspaces[j] = nil
 	}
 	w.workspaces = w.workspaces[:index]
+}
+
+// RemoveFile handles a file deleted on disk.
+func (w *workspaceManager) RemoveFile(ctx context.Context, file *file) {
+	file.clearEditorState(ctx)
+	for _, workspace := range w.workspaces {
+		if !slices.Contains(slices.Collect(maps.Values(workspace.pathToFile)), file) {
+			continue
+		}
+		if err := workspace.Refresh(ctx); err != nil {
+			w.lsp.logger.Error(
+				"could not refresh workspace",
+				slog.String("uri", string(file.uri)),
+				xslog.ErrorAttr(err),
+			)
+			continue
+		}
+		for _, workspaceFile := range workspace.pathToFile {
+			if workspaceFile.IsOpenInEditor() {
+				workspaceFile.Refresh(ctx)
+			}
+		}
+	}
 }
 
 // createWorkspace creates a new workspace for the protocol URI.
@@ -198,7 +227,59 @@ func (w *workspace) Refresh(ctx context.Context) error {
 	w.fileNameToFileInfo = fileNameToFileInfo
 	w.checkClient = checkClient
 	w.indexFiles(ctx)
+
+	var newFiles []*file
+	for _, file := range w.pathToFile {
+		if file.ir == nil {
+			newFiles = append(newFiles, file)
+		}
+	}
+	if len(newFiles) == 0 {
+		return nil
+	}
+	if _, err := w.compile(ctx, newFiles); err != nil {
+		w.lsp.logger.Error("workspace: compile new files", slog.String("file", fileName), xslog.ErrorAttr(err))
+		return nil
+	}
+	for _, file := range newFiles {
+		file.IndexSymbols(ctx)
+	}
 	return nil
+}
+
+// compile compiles files and sets their IR.
+func (w *workspace) compile(ctx context.Context, files []*file) (*report.Report, error) {
+	var evictQueryKeys []any
+	openerMap := w.lsp.opener.Get()
+	for path, file := range w.pathToFile {
+		current := openerMap[path]
+		if current == nil || current.Text() != file.file.Text() {
+			openerMap[path] = file.file
+			if current != nil {
+				evictQueryKeys = append(evictQueryKeys, file.queryFileKeys()...)
+			}
+		}
+	}
+
+	for path := range openerMap {
+		if _, ok := w.pathToFile[path]; !ok {
+			delete(openerMap, path)
+		}
+	}
+	w.lsp.queryExecutor.Evict(evictQueryKeys...)
+
+	queries := xslices.Map(files, func(file *file) incremental.Query[*ir.File] {
+		return file.queryIR()
+	})
+	results, diagnosticReport, err := incremental.Run(ctx, w.lsp.queryExecutor, queries...)
+	if err != nil {
+		return nil, err
+	}
+	for i, file := range files {
+		file.ir = results[i].Value
+		file.celTypesEnv = nil
+	}
+	return diagnosticReport, nil
 }
 
 // getBufWorkspace resolves the buf Workspace for the file.
