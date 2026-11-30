@@ -8,6 +8,8 @@ enum Level {
   LEVEL_UNSPECIFIED = 0;
   LEVEL_HIGH = 1;
   LEVEL_LOW = 2;
+  LEVEL_UP = 1;
+  option allow_alias = true;
 }
 
 message Meta {

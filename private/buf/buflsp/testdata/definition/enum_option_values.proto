@@ -16,3 +16,7 @@ message ListLeveled {
 message NumericLeveled {
   option (definition.v1.level) = 1;
 }
+
+message AliasLeveled {
+  option (definition.v1.meta) = {levels: [LEVEL_UP, LEVEL_UNKNOWN, LEVEL_LOW]};
+}

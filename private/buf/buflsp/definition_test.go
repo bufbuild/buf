@@ -283,6 +283,20 @@ func TestDefinitionOptionEnumValue(t *testing.T) {
 			expectedDefCharacter: 2,
 		},
 		{
+			name:                 "definition_of_enum_value_alias",
+			line:                 20,
+			character:            42,
+			expectedDefLine:      10,
+			expectedDefCharacter: 2,
+		},
+		{
+			name:                 "definition_of_enum_value_after_unknown_value_in_list_literal",
+			line:                 20,
+			character:            67,
+			expectedDefLine:      9,
+			expectedDefCharacter: 2,
+		},
+		{
 			name:               "no_definition_of_numeric_enum_value",
 			line:               16,
 			character:          33,
@@ -292,7 +306,7 @@ func TestDefinitionOptionEnumValue(t *testing.T) {
 			name:                 "definition_of_option_name",
 			line:                 7,
 			character:            24,
-			expectedDefLine:      18,
+			expectedDefLine:      20,
 			expectedDefCharacter: 8,
 		},
 	}

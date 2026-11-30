@@ -902,13 +902,8 @@ func (f *file) messageToSymbolsHelper(msg ir.MessageValue, index int, parents []
 		// tree, we get the span for (option) and .message for the first field. So we check the
 		// symbols we've collected so far in parents and make sure we have captured a symbol for
 		// each path component.
-		valueNode, elementInNode := -1, 0
+		symbols = slices.AppendSeq(symbols, f.enumValueSymbols(field))
 		for element := range seq.Values(field.Elements()) {
-			if node := element.ValueNodeIndex(); node != valueNode {
-				valueNode, elementInNode = node, 0
-			} else {
-				elementInNode++
-			}
 			key := field.KeyASTs().At(element.ValueNodeIndex())
 			components := slices.Collect(key.AsPath().Components())
 			// If there are no path components for an element, then we skip it, since there are
@@ -938,23 +933,6 @@ func (f *file) messageToSymbolsHelper(msg ir.MessageValue, index int, parents []
 				},
 			}
 			symbols = append(symbols, sym)
-			if enumValue := element.AsEnum(); !enumValue.IsZero() {
-				// Not element.AST(), which indexes array elements in reverse.
-				expr := field.ValueASTs().At(valueNode)
-				if array := expr.AsArray(); !array.IsZero() {
-					expr = array.Elements().At(elementInNode)
-				}
-				if expr.Kind() == ast.ExprKindPath {
-					symbols = append(symbols, &symbol{
-						file: f,
-						span: expr.Span(),
-						kind: &reference{
-							def:      enumValue.AST(),
-							fullName: enumValue.FullName(),
-						},
-					})
-				}
-			}
 			if !element.AsMessage().IsZero() {
 				symbols = append(symbols, f.messageToSymbolsHelper(element.AsMessage(), index+1, symbols)...)
 			}
@@ -997,6 +975,50 @@ func (f *file) messageToSymbolsHelper(msg ir.MessageValue, index int, parents []
 		}
 	}
 	return symbols
+}
+
+// enumValueSymbols yields a reference for each enum value name written as the
+// value of field.
+func (f *file) enumValueSymbols(field ir.Value) iter.Seq[*symbol] {
+	return func(yield func(*symbol) bool) {
+		enumType := field.Field().Element()
+		if !enumType.IsEnum() {
+			return
+		}
+		yieldExpr := func(expr ast.ExprAny) bool {
+			if expr.Kind() != ast.ExprKindPath {
+				return true
+			}
+			name := expr.AsPath().AsIdent()
+			if name.IsZero() {
+				return true
+			}
+			enumValue := enumType.MemberByName(name.Text())
+			if enumValue.IsZero() {
+				return true
+			}
+			return yield(&symbol{
+				file: f,
+				span: expr.Span(),
+				kind: &reference{
+					def:      enumValue.AST(),
+					fullName: enumValue.FullName(),
+				},
+			})
+		}
+		for expr := range seq.Values(field.ValueASTs()) {
+			if !yieldExpr(expr) {
+				return
+			}
+			if array := expr.AsArray(); !array.IsZero() {
+				for expr := range seq.Values(array.Elements()) {
+					if !yieldExpr(expr) {
+						return
+					}
+				}
+			}
+		}
+	}
 }
 
 // findSymbolByFullName searches for a referenceable symbol with the given full name
