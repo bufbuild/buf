@@ -208,6 +208,31 @@ func TestDefinition(t *testing.T) {
 	}
 }
 
+func TestDefinitionFileOption(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+
+	testProtoPath, err := filepath.Abs("testdata/definition/file_options.proto")
+	require.NoError(t, err)
+	optionsProtoPath, err := filepath.Abs("testdata/definition/options.proto")
+	require.NoError(t, err)
+
+	clientJSONConn, testURI := setupLSPServer(t, testProtoPath)
+
+	var locations []protocol.Location
+	_, err = clientJSONConn.Call(ctx, protocol.MethodTextDocumentDefinition, protocol.DefinitionParams{
+		TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+			TextDocument: protocol.TextDocumentIdentifier{URI: testURI},
+			Position:     protocol.Position{Line: 6, Character: 22},
+		},
+	}, &locations)
+	require.NoError(t, err)
+	require.Len(t, locations, 1)
+	assert.Equal(t, buflsp.FilePathToURI(optionsProtoPath), locations[0].URI)
+	assert.Equal(t, protocol.Position{Line: 7, Character: 9}, locations[0].Range.Start)
+}
+
 // TestDefinitionURLEncoding verifies that file paths with special characters
 // like '@' are properly URL-encoded in the URI responses.
 func TestDefinitionURLEncoding(t *testing.T) {

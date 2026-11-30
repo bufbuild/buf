@@ -469,6 +469,7 @@ func (f *file) indexSymbols() ([]*symbol, []*symbol) {
 		resolved = append(resolved, resolvedSyms...)
 		unresolved = append(unresolved, unresolvedSyms...)
 	}
+	unresolved = append(unresolved, f.messageToSymbols(f.ir.Options())...)
 	return resolved, unresolved
 }
 

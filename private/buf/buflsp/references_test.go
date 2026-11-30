@@ -276,6 +276,35 @@ func TestReferencesStableAcrossReindex(t *testing.T) {
 	assert.Len(t, slices.Compact(slices.Clone(after)), len(after), "re-indexing introduced duplicate references")
 }
 
+func TestReferencesFileOption(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+
+	fileOptionsProtoPath, err := filepath.Abs("testdata/definition/file_options.proto")
+	require.NoError(t, err)
+	optionsProtoPath, err := filepath.Abs("testdata/definition/options.proto")
+	require.NoError(t, err)
+
+	clientJSONConn, fileOptionsURI := setupLSPServer(t, fileOptionsProtoPath)
+	optionsURI := buflsp.FilePathToURI(optionsProtoPath)
+
+	locations := testRequestReferences(ctx, t, clientJSONConn, optionsURI, 7, 10, true)
+
+	type refLocation struct {
+		uri  uri.URI
+		line uint32
+	}
+	var actual []refLocation
+	for _, location := range locations {
+		actual = append(actual, refLocation{uri: location.URI, line: location.Range.Start.Line})
+	}
+	assert.ElementsMatch(t, []refLocation{
+		{uri: optionsURI, line: 7},
+		{uri: fileOptionsURI, line: 6},
+	}, actual)
+}
+
 // testRequestReferences sends a textDocument/references request and returns the locations.
 func testRequestReferences(
 	ctx context.Context,
