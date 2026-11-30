@@ -739,8 +739,13 @@ func (s *server) PrepareRename(ctx context.Context, params *protocol.PrepareRena
 	if symbol == nil {
 		return nil, nil
 	}
-	switch symbol.kind.(type) {
+	switch kind := symbol.kind.(type) {
 	case *referenceable, *static, *reference:
+		if _, ok := kind.(*reference); ok && symbol.def != nil {
+			if _, ok := symbol.referenceDeclaration(); !ok {
+				return nil, nil
+			}
+		}
 		// Don't allow renaming symbols defined in non-local files (e.g., WKTs from ~/.cache)
 		// Check the definition if available, otherwise check the symbol's own file
 		defFile := symbol.file

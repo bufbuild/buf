@@ -441,11 +441,11 @@ func (s *symbol) Rename(newName string) (*protocol.WorkspaceEdit, error) {
 	case *reference:
 		// For references, we attempt to rename the definition symbol, if resolved. This would
 		// include this reference symbol.
-		if s.def != nil {
-			if err := checkRenameConflicts(s.def, newName); err != nil {
+		if declaration, ok := s.referenceDeclaration(); ok {
+			if err := checkRenameConflicts(declaration, newName); err != nil {
 				return nil, err
 			}
-			changes, err := renameChangesForReferenceableSymbol(s.def, newName)
+			changes, err := renameChangesForReferenceableSymbol(declaration, newName)
 			if err != nil {
 				return nil, err
 			}

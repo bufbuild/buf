@@ -233,9 +233,6 @@ func TestDefinitionFileOption(t *testing.T) {
 	assert.Equal(t, protocol.Position{Line: 7, Character: 9}, locations[0].Range.Start)
 }
 
-// TestDefinitionOptionEnumValue checks that an enum value written as an
-// option's value, directly or in a message literal, resolves to the enum
-// value's declaration.
 func TestDefinitionOptionEnumValue(t *testing.T) {
 	t.Parallel()
 
@@ -250,28 +247,53 @@ func TestDefinitionOptionEnumValue(t *testing.T) {
 	optionsURI := buflsp.FilePathToURI(optionsProtoPath)
 
 	tests := []struct {
-		name            string
-		line            uint32
-		character       uint32
-		expectedDefLine uint32
+		name                 string
+		line                 uint32
+		character            uint32
+		expectNoDefinition   bool
+		expectedDefLine      uint32
+		expectedDefCharacter uint32
 	}{
 		{
-			name:            "definition_of_enum_value_as_option_value",
-			line:            7,  // Line with "option (definition.v1.level) = LEVEL_HIGH;"
-			character:       33, // On "LEVEL_HIGH"
-			expectedDefLine: 8,  // LEVEL_HIGH = 1;
+			name:                 "definition_of_enum_value_as_option_value",
+			line:                 7,
+			character:            33,
+			expectedDefLine:      8,
+			expectedDefCharacter: 2,
 		},
 		{
-			name:            "definition_of_enum_value_in_message_literal",
-			line:            8,  // Line with "option (definition.v1.meta) = {level: LEVEL_HIGH};"
-			character:       40, // On "LEVEL_HIGH"
-			expectedDefLine: 8,  // LEVEL_HIGH = 1;
+			name:                 "definition_of_enum_value_in_message_literal",
+			line:                 8,
+			character:            40,
+			expectedDefLine:      8,
+			expectedDefCharacter: 2,
 		},
 		{
-			name:            "definition_of_option_name",
-			line:            7,  // Line with "option (definition.v1.level) = LEVEL_HIGH;"
-			character:       24, // On "level"
-			expectedDefLine: 16, // Level level = 50003;
+			name:                 "definition_of_first_enum_value_in_list_literal",
+			line:                 12,
+			character:            42,
+			expectedDefLine:      8,
+			expectedDefCharacter: 2,
+		},
+		{
+			name:                 "definition_of_last_enum_value_in_list_literal",
+			line:                 12,
+			character:            54,
+			expectedDefLine:      9,
+			expectedDefCharacter: 2,
+		},
+		{
+			name:               "no_definition_of_numeric_enum_value",
+			line:               16,
+			character:          33,
+			expectNoDefinition: true,
+		},
+		{
+			name:                 "definition_of_option_name",
+			line:                 7,
+			character:            24,
+			expectedDefLine:      18,
+			expectedDefCharacter: 8,
 		},
 	}
 
@@ -291,9 +313,14 @@ func TestDefinitionOptionEnumValue(t *testing.T) {
 				},
 			}, &locations)
 			require.NoError(t, defErr)
+			if tt.expectNoDefinition {
+				assert.Empty(t, locations)
+				return
+			}
 			require.Len(t, locations, 1, "expected exactly one definition location")
 			assert.Equal(t, optionsURI, locations[0].URI)
 			assert.Equal(t, tt.expectedDefLine, locations[0].Range.Start.Line)
+			assert.Equal(t, tt.expectedDefCharacter, locations[0].Range.Start.Character)
 		})
 	}
 }

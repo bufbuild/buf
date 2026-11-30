@@ -533,3 +533,36 @@ func TestPrepareRename(t *testing.T) {
 		})
 	}
 }
+
+func TestRenameOptionEnumValue(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	testProtoPath, err := filepath.Abs("testdata/definition/enum_option_values.proto")
+	require.NoError(t, err)
+	clientJSONConn, testURI := setupLSPServer(t, testProtoPath)
+
+	position := protocol.TextDocumentPositionParams{
+		TextDocument: protocol.TextDocumentIdentifier{
+			URI: testURI,
+		},
+		Position: protocol.Position{
+			Line:      7,
+			Character: 33,
+		},
+	}
+
+	var rnge *protocol.Range
+	_, prepareErr := clientJSONConn.Call(ctx, protocol.MethodTextDocumentPrepareRename, protocol.PrepareRenameParams{
+		TextDocumentPositionParams: position,
+	}, &rnge)
+	require.NoError(t, prepareErr)
+	require.Nil(t, rnge)
+
+	var workspaceEdit protocol.WorkspaceEdit
+	_, renameErr := clientJSONConn.Call(ctx, protocol.MethodTextDocumentRename, protocol.RenameParams{
+		TextDocumentPositionParams: position,
+		NewName:                    "LEVEL_TOP",
+	}, &workspaceEdit)
+	require.NoError(t, renameErr)
+	assert.Empty(t, workspaceEdit.Changes)
+}

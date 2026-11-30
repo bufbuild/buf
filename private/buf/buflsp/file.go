@@ -400,8 +400,6 @@ func (f *file) IndexSymbols(ctx context.Context) {
 	for _, sym := range resolved {
 		_, ok := sym.kind.(*referenceable)
 		if !ok {
-			// Enum values too: their names are static symbols, but an
-			// option's value can refer to one.
 			if _, isStatic := sym.kind.(*static); !isStatic || sym.ir.Kind() != ir.SymbolKindEnumValue {
 				continue
 			}
@@ -904,7 +902,13 @@ func (f *file) messageToSymbolsHelper(msg ir.MessageValue, index int, parents []
 		// tree, we get the span for (option) and .message for the first field. So we check the
 		// symbols we've collected so far in parents and make sure we have captured a symbol for
 		// each path component.
+		valueNode, elementInNode := -1, 0
 		for element := range seq.Values(field.Elements()) {
+			if node := element.ValueNodeIndex(); node != valueNode {
+				valueNode, elementInNode = node, 0
+			} else {
+				elementInNode++
+			}
 			key := field.KeyASTs().At(element.ValueNodeIndex())
 			components := slices.Collect(key.AsPath().Components())
 			// If there are no path components for an element, then we skip it, since there are
@@ -934,10 +938,13 @@ func (f *file) messageToSymbolsHelper(msg ir.MessageValue, index int, parents []
 				},
 			}
 			symbols = append(symbols, sym)
-			// An enum value written as the option's value refers to its
-			// declaration, as a type name does.
 			if enumValue := element.AsEnum(); !enumValue.IsZero() {
-				if expr := element.AST(); !expr.IsZero() {
+				// Not element.AST(), which indexes array elements in reverse.
+				expr := field.ValueASTs().At(valueNode)
+				if array := expr.AsArray(); !array.IsZero() {
+					expr = array.Elements().At(elementInNode)
+				}
+				if expr.Kind() == ast.ExprKindPath {
 					symbols = append(symbols, &symbol{
 						file: f,
 						span: expr.Span(),

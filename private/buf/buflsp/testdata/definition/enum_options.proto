@@ -7,10 +7,12 @@ import "google/protobuf/descriptor.proto";
 enum Level {
   LEVEL_UNSPECIFIED = 0;
   LEVEL_HIGH = 1;
+  LEVEL_LOW = 2;
 }
 
 message Meta {
   Level level = 1;
+  repeated Level levels = 2;
 }
 
 extend google.protobuf.MessageOptions {

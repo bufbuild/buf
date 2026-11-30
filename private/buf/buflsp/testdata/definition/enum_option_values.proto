@@ -8,3 +8,11 @@ message Leveled {
   option (definition.v1.level) = LEVEL_HIGH;
   option (definition.v1.meta) = {level: LEVEL_HIGH};
 }
+
+message ListLeveled {
+  option (definition.v1.meta) = {levels: [LEVEL_HIGH, LEVEL_LOW]};
+}
+
+message NumericLeveled {
+  option (definition.v1.level) = 1;
+}
