@@ -232,6 +232,10 @@ func (s *server) getOrganizeImportsCodeAction(ctx context.Context, file *file) *
 
 // symbolInFiles searches through the files exported types.
 func symbolInFile(fullName ir.FullName, file *file) bool {
+	// Files whose IR could not be built have no symbols to search.
+	if file.ir == nil {
+		return false
+	}
 	for _, typ := range seq.All(file.ir.AllTypes()) {
 		if typ.FullName() == fullName {
 			return true
