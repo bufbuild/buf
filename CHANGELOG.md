@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Fix an LSP panic when organizing imports in a workspace that contains a file whose IR failed to
+  build, which crashed the language server on every code action request.
 - Fix the `PROTOVALIDATE` lint rule to check constant arguments to `duration`, `timestamp`, and
   `matches` in CEL expressions, such as `duration('1d')` or an invalid regex, which otherwise only
   fail when the rules are evaluated.
