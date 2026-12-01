@@ -1,4 +1,4 @@
-syntax = "proto3";
+edition = "2023";
 
 package definition.v1;
 
@@ -19,4 +19,8 @@ message NumericLeveled {
 
 message AliasLeveled {
   option (definition.v1.meta) = {levels: [LEVEL_UP, LEVEL_UNKNOWN, LEVEL_LOW]};
+}
+
+message Defaulted {
+  Level level = 1 [default = LEVEL_LOW];
 }

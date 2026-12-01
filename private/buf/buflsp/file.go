@@ -641,6 +641,7 @@ func (f *file) irToSymbols(irSymbol ir.Symbol) ([]*symbol, []*symbol) {
 		tag.def = tag
 		resolved = append(resolved, tag)
 		unresolved = append(unresolved, f.messageToSymbols(irSymbol.AsMember().Options())...)
+		unresolved = slices.AppendSeq(unresolved, f.enumValueSymbols(irSymbol.AsMember().PseudoOptions().Default))
 	case ir.SymbolKindExtension:
 		// Track the type reference for the extension field (e.g., "Testing" in "Testing testing = 89181;")
 		typeSpan := irSymbol.AsMember().TypeAST().AsPath().Span()

@@ -297,6 +297,13 @@ func TestDefinitionOptionEnumValue(t *testing.T) {
 			expectedDefCharacter: 2,
 		},
 		{
+			name:                 "definition_of_enum_value_as_default",
+			line:                 24,
+			character:            29,
+			expectedDefLine:      9,
+			expectedDefCharacter: 2,
+		},
+		{
 			name:               "no_definition_of_numeric_enum_value",
 			line:               16,
 			character:          33,
