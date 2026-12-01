@@ -400,9 +400,7 @@ func (f *file) IndexSymbols(ctx context.Context) {
 	for _, sym := range resolved {
 		_, ok := sym.kind.(*referenceable)
 		if !ok {
-			if _, isStatic := sym.kind.(*static); !isStatic || sym.ir.Kind() != ir.SymbolKindEnumValue {
-				continue
-			}
+			continue
 		}
 		f.referenceableSymbols[sym.ir.FullName()] = sym
 	}
@@ -528,7 +526,7 @@ func (f *file) irToSymbols(irSymbol ir.Symbol) ([]*symbol, []*symbol) {
 			ir:   irSymbol,
 			file: f,
 			span: irSymbol.AsMember().AST().AsEnumValue().Name.Span(),
-			kind: &static{
+			kind: &referenceable{
 				ast: irSymbol.AsMember().AST(),
 			},
 		}

@@ -105,11 +105,13 @@ func TestDocumentHighlight(t *testing.T) {
 			},
 		},
 		{
-			name:               "no_highlight_on_enum_value",
-			targetURI:          typesURI,
-			line:               6,
-			character:          2,
-			expectedHighlights: nil, // Enum values should not be highlighted
+			name:      "highlight_enum_value",
+			targetURI: typesURI,
+			line:      6,
+			character: 2,
+			expectedHighlights: []highlightLocation{
+				{line: 6, startCharacter: 2, endCharacter: 22, kind: protocol.DocumentHighlightKindText},
+			},
 		},
 		{
 			name:               "no_highlight_on_service",
@@ -163,11 +165,13 @@ func TestDocumentHighlight(t *testing.T) {
 			},
 		},
 		{
-			name:               "no_highlight_on_nested_enum_value",
-			targetURI:          testURI,
-			line:               76,
-			character:          4,
-			expectedHighlights: nil, // Enum values should not be highlighted
+			name:      "highlight_nested_enum_value",
+			targetURI: testURI,
+			line:      76,
+			character: 4,
+			expectedHighlights: []highlightLocation{
+				{line: 76, startCharacter: 4, endCharacter: 18, kind: protocol.DocumentHighlightKindText},
+			},
 		},
 		{
 			name:               "no_highlight_on_oneof_field",

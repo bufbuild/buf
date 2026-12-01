@@ -219,7 +219,7 @@ func (s *symbol) References(includeDeclaration bool) []protocol.Location {
 // This includes the definition (if in the same file) and all references in the same file.
 // All highlights use the [protocol.DocumentHighlightKindText] kind.
 func (s *symbol) DocumentHighlights() []protocol.DocumentHighlight {
-	// Don't highlight static symbols (services, methods, enum values)
+	// Don't highlight static symbols (services, methods)
 	if _, ok := s.kind.(*static); ok {
 		return nil
 	}
@@ -441,11 +441,11 @@ func (s *symbol) Rename(newName string) (*protocol.WorkspaceEdit, error) {
 	case *reference:
 		// For references, we attempt to rename the definition symbol, if resolved. This would
 		// include this reference symbol.
-		if declaration, ok := s.referenceDeclaration(); ok {
-			if err := checkRenameConflicts(declaration, newName); err != nil {
+		if s.def != nil {
+			if err := checkRenameConflicts(s.def, newName); err != nil {
 				return nil, err
 			}
-			changes, err := renameChangesForReferenceableSymbol(declaration, newName)
+			changes, err := renameChangesForReferenceableSymbol(s.def, newName)
 			if err != nil {
 				return nil, err
 			}
