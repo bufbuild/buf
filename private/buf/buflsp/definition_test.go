@@ -233,6 +233,119 @@ func TestDefinitionFileOption(t *testing.T) {
 	assert.Equal(t, protocol.Position{Line: 7, Character: 9}, locations[0].Range.Start)
 }
 
+func TestDefinitionOptionEnumValue(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+
+	testProtoPath, err := filepath.Abs("testdata/definition/enum_option_values.proto")
+	require.NoError(t, err)
+	optionsProtoPath, err := filepath.Abs("testdata/definition/enum_options.proto")
+	require.NoError(t, err)
+
+	clientJSONConn, testURI := setupLSPServer(t, testProtoPath)
+	optionsURI := buflsp.FilePathToURI(optionsProtoPath)
+
+	tests := []struct {
+		name                 string
+		line                 uint32
+		character            uint32
+		expectNoDefinition   bool
+		expectedDefLine      uint32
+		expectedDefCharacter uint32
+	}{
+		{
+			name:                 "definition_of_enum_value_as_option_value",
+			line:                 7,
+			character:            33,
+			expectedDefLine:      8,
+			expectedDefCharacter: 2,
+		},
+		{
+			name:                 "definition_of_enum_value_in_message_literal",
+			line:                 8,
+			character:            40,
+			expectedDefLine:      8,
+			expectedDefCharacter: 2,
+		},
+		{
+			name:                 "definition_of_first_enum_value_in_list_literal",
+			line:                 12,
+			character:            42,
+			expectedDefLine:      8,
+			expectedDefCharacter: 2,
+		},
+		{
+			name:                 "definition_of_last_enum_value_in_list_literal",
+			line:                 12,
+			character:            54,
+			expectedDefLine:      9,
+			expectedDefCharacter: 2,
+		},
+		{
+			name:                 "definition_of_enum_value_alias",
+			line:                 20,
+			character:            42,
+			expectedDefLine:      10,
+			expectedDefCharacter: 2,
+		},
+		{
+			name:                 "definition_of_enum_value_after_unknown_value_in_list_literal",
+			line:                 20,
+			character:            67,
+			expectedDefLine:      9,
+			expectedDefCharacter: 2,
+		},
+		{
+			name:                 "definition_of_enum_value_as_default",
+			line:                 24,
+			character:            29,
+			expectedDefLine:      9,
+			expectedDefCharacter: 2,
+		},
+		{
+			name:               "no_definition_of_numeric_enum_value",
+			line:               16,
+			character:          33,
+			expectNoDefinition: true,
+		},
+		{
+			name:                 "definition_of_option_name",
+			line:                 7,
+			character:            24,
+			expectedDefLine:      20,
+			expectedDefCharacter: 8,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var locations []protocol.Location
+			_, defErr := clientJSONConn.Call(ctx, protocol.MethodTextDocumentDefinition, protocol.DefinitionParams{
+				TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+					TextDocument: protocol.TextDocumentIdentifier{
+						URI: testURI,
+					},
+					Position: protocol.Position{
+						Line:      tt.line,
+						Character: tt.character,
+					},
+				},
+			}, &locations)
+			require.NoError(t, defErr)
+			if tt.expectNoDefinition {
+				assert.Empty(t, locations)
+				return
+			}
+			require.Len(t, locations, 1, "expected exactly one definition location")
+			assert.Equal(t, optionsURI, locations[0].URI)
+			assert.Equal(t, tt.expectedDefLine, locations[0].Range.Start.Line)
+			assert.Equal(t, tt.expectedDefCharacter, locations[0].Range.Start.Character)
+		})
+	}
+}
+
 // TestDefinitionURLEncoding verifies that file paths with special characters
 // like '@' are properly URL-encoded in the URI responses.
 func TestDefinitionURLEncoding(t *testing.T) {

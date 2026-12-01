@@ -526,7 +526,7 @@ func (f *file) irToSymbols(irSymbol ir.Symbol) ([]*symbol, []*symbol) {
 			ir:   irSymbol,
 			file: f,
 			span: irSymbol.AsMember().AST().AsEnumValue().Name.Span(),
-			kind: &static{
+			kind: &referenceable{
 				ast: irSymbol.AsMember().AST(),
 			},
 		}
@@ -641,6 +641,7 @@ func (f *file) irToSymbols(irSymbol ir.Symbol) ([]*symbol, []*symbol) {
 		tag.def = tag
 		resolved = append(resolved, tag)
 		unresolved = append(unresolved, f.messageToSymbols(irSymbol.AsMember().Options())...)
+		unresolved = slices.AppendSeq(unresolved, f.enumValueSymbols(irSymbol.AsMember().PseudoOptions().Default))
 	case ir.SymbolKindExtension:
 		// Track the type reference for the extension field (e.g., "Testing" in "Testing testing = 89181;")
 		typeSpan := irSymbol.AsMember().TypeAST().AsPath().Span()
@@ -900,6 +901,7 @@ func (f *file) messageToSymbolsHelper(msg ir.MessageValue, index int, parents []
 		// tree, we get the span for (option) and .message for the first field. So we check the
 		// symbols we've collected so far in parents and make sure we have captured a symbol for
 		// each path component.
+		symbols = slices.AppendSeq(symbols, f.enumValueSymbols(field))
 		for element := range seq.Values(field.Elements()) {
 			key := field.KeyASTs().At(element.ValueNodeIndex())
 			components := slices.Collect(key.AsPath().Components())
@@ -972,6 +974,50 @@ func (f *file) messageToSymbolsHelper(msg ir.MessageValue, index int, parents []
 		}
 	}
 	return symbols
+}
+
+// enumValueSymbols yields a reference for each enum value name written as the
+// value of field.
+func (f *file) enumValueSymbols(field ir.Value) iter.Seq[*symbol] {
+	return func(yield func(*symbol) bool) {
+		enumType := field.Field().Element()
+		if !enumType.IsEnum() {
+			return
+		}
+		yieldExpr := func(expr ast.ExprAny) bool {
+			if expr.Kind() != ast.ExprKindPath {
+				return true
+			}
+			name := expr.AsPath().AsIdent()
+			if name.IsZero() {
+				return true
+			}
+			enumValue := enumType.MemberByName(name.Text())
+			if enumValue.IsZero() {
+				return true
+			}
+			return yield(&symbol{
+				file: f,
+				span: expr.Span(),
+				kind: &reference{
+					def:      enumValue.AST(),
+					fullName: enumValue.FullName(),
+				},
+			})
+		}
+		for expr := range seq.Values(field.ValueASTs()) {
+			if !yieldExpr(expr) {
+				return
+			}
+			if array := expr.AsArray(); !array.IsZero() {
+				for expr := range seq.Values(array.Elements()) {
+					if !yieldExpr(expr) {
+						return
+					}
+				}
+			}
+		}
+	}
 }
 
 // findSymbolByFullName searches for a referenceable symbol with the given full name

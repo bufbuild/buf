@@ -4,6 +4,7 @@
 
 - Fix LSP go-to-definition, references, hover, and rename for file options.
 - Fix an LSP crash when organizing imports in a workspace with a file that fails to build.
+- Fix LSP go-to-definition, references, and rename for enum values used as option values.
 - Fix the `PROTOVALIDATE` lint rule to check constant arguments to `duration`, `timestamp`, and
   `matches` in CEL expressions, such as `duration('1d')` or an invalid regex, which otherwise only
   fail when the rules are evaluated.
