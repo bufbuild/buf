@@ -25,6 +25,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.lsp.dev/jsonrpc2"
 	"go.lsp.dev/protocol"
+	"go.lsp.dev/uri"
 )
 
 func TestShutdownExitClosesConnection(t *testing.T) {
@@ -92,6 +93,31 @@ func TestDidOpenNonFileURI(t *testing.T) {
 	}, &symbols)
 	require.NoError(t, err)
 	require.NotEmpty(t, symbols)
+}
+
+func TestFormattingNonFileURI(t *testing.T) {
+	t.Parallel()
+
+	protoPath, err := filepath.Abs("testdata/diagnostics/valid.proto")
+	require.NoError(t, err)
+	clientJSONConn, _ := setupLSPServer(t, protoPath)
+	ctx := t.Context()
+
+	const nonFileURI uri.URI = "diffview://nil/foo.proto"
+	require.NoError(t, clientJSONConn.Notify(ctx, protocol.MethodTextDocumentDidOpen, &protocol.DidOpenTextDocumentParams{
+		TextDocument: protocol.TextDocumentItem{
+			URI:        nonFileURI,
+			LanguageID: "protobuf",
+			Version:    1,
+			Text:       "syntax  =  \"proto3\";\n",
+		},
+	}))
+	var edits []protocol.TextEdit
+	_, err = clientJSONConn.Call(ctx, protocol.MethodTextDocumentFormatting, &protocol.DocumentFormattingParams{
+		TextDocument: protocol.TextDocumentIdentifier{URI: nonFileURI},
+	}, &edits)
+	require.NoError(t, err)
+	require.Empty(t, edits)
 }
 
 func TestClientDisconnectCancelsRequests(t *testing.T) {

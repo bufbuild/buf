@@ -266,6 +266,9 @@ func (s *server) DidChange(
 	if !ok {
 		return fmt.Errorf("received incremental update, expected whole document: %q", params.TextDocument.URI)
 	}
+	if !params.TextDocument.URI.IsFile() {
+		return nil
+	}
 	text := wholeDocument.Text
 	if isBufYAMLURI(params.TextDocument.URI) {
 		s.bufYAMLManager.Track(params.TextDocument.URI, text)
@@ -299,6 +302,9 @@ func (s *server) DidSave(
 	ctx context.Context,
 	params *protocol.DidSaveTextDocumentParams,
 ) error {
+	if !params.TextDocument.URI.IsFile() {
+		return nil
+	}
 	if isBufYAMLURI(params.TextDocument.URI) || isBufGenYAMLURI(params.TextDocument.URI) ||
 		isBufPolicyYAMLURI(params.TextDocument.URI) || isBufLockURI(params.TextDocument.URI) {
 		return nil
@@ -315,14 +321,13 @@ func (s *server) DidSave(
 }
 
 // Formatting is called whenever the user explicitly requests formatting.
-//
-// NOTE: this still uses the current compiler since formatting is not yet implemented with
-// the new compiler. This will be ported over once that is ready. For now, we parse the file
-// on-demand for formatting.
 func (s *server) Formatting(
 	ctx context.Context,
 	params *protocol.DocumentFormattingParams,
 ) ([]protocol.TextEdit, error) {
+	if !params.TextDocument.URI.IsFile() {
+		return nil, nil
+	}
 	if isBufYAMLURI(params.TextDocument.URI) || isBufGenYAMLURI(params.TextDocument.URI) ||
 		isBufPolicyYAMLURI(params.TextDocument.URI) || isBufLockURI(params.TextDocument.URI) {
 		return nil, nil
