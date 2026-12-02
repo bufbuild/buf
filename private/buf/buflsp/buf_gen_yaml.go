@@ -44,7 +44,7 @@ const CommandCheckPluginUpdates = "buf.generate.checkPluginUpdates"
 // templates such as buf.go.gen.yaml and buf.gen.go.yaml are also matched, since
 // they are commonly passed to buf generate with --template.
 func isBufGenYAMLURI(fileURI uri.URI) bool {
-	name := filepath.Base(fileURI.FsPath())
+	name := fileURIBase(fileURI)
 	return (strings.HasPrefix(name, "buf.") && strings.HasSuffix(name, ".gen.yaml")) ||
 		(strings.HasPrefix(name, "buf.gen.") && strings.HasSuffix(name, ".yaml"))
 }

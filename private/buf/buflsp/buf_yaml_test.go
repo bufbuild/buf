@@ -116,6 +116,9 @@ func TestIsBufYAMLURI(t *testing.T) {
 		{"file:///home/user/project/buf.work.yaml", false},
 		{"file:///home/user/project/foo.proto", false},
 		{"file:///home/user/project/buf.yaml.bak", false},
+		// Virtual editor schemes must not panic or be treated as buf.yaml.
+		{"diffview://nil/buf.yaml", false},
+		{"untitled:buf.yaml", false},
 	}
 
 	for _, tt := range tests {
@@ -137,6 +140,8 @@ func TestIsBufGenYAMLURI(t *testing.T) {
 		{"file:///home/user/project/buf.go.gen.yaml", true},
 		{"file:///home/user/project/buf.connect-go.gen.yaml", true},
 		{"file:///home/user/project/buf.gen.go.yaml", true},
+		{"diffview://nil/buf.gen.yaml", false},
+		{"untitled:buf.gen.yaml", false},
 		{"file:///home/user/project/buf.gen-private.yaml", false},
 		{"file:///home/user/project/buf-go.gen.yaml", false},
 		{"file:///home/user/project/bufgo.gen.yaml", false},
@@ -187,6 +192,8 @@ func TestIsBufPolicyYAMLURI(t *testing.T) {
 		{"file:///home/user/project/buf.yaml", false},
 		{"file:///home/user/project/buf.policy.yaml.bak", false},
 		{"file:///home/user/project/foo.proto", false},
+		{"diffview://nil/buf.policy.yaml", false},
+		{"untitled:buf.policy.yaml", false},
 	}
 
 	for _, tt := range tests {
@@ -208,6 +215,8 @@ func TestIsBufLockURI(t *testing.T) {
 		{"file:///home/user/project/buf.yaml", false},
 		{"file:///home/user/project/buf.lock.bak", false},
 		{"file:///home/user/project/foo.proto", false},
+		{"diffview://nil/buf.lock", false},
+		{"untitled:buf.lock", false},
 	}
 
 	for _, tt := range tests {

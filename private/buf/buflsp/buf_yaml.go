@@ -102,7 +102,7 @@ type bufYAMLDep struct {
 
 // isBufYAMLURI reports whether uri refers to a buf.yaml file.
 func isBufYAMLURI(fileURI uri.URI) bool {
-	return filepath.Base(fileURI.FsPath()) == bufconfig.DefaultBufYAMLFileName
+	return fileURIBase(fileURI) == bufconfig.DefaultBufYAMLFileName
 }
 
 // Track opens or refreshes a buf.yaml file.

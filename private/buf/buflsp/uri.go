@@ -32,6 +32,13 @@ func FilePathToURI(path string) uri.URI {
 	return normalizeURI(uri.File(path))
 }
 
+func fileURIBase(fileURI uri.URI) string {
+	if !fileURI.IsFile() {
+		return ""
+	}
+	return filepath.Base(fileURI.FsPath())
+}
+
 // normalizeURI encodes a URI to match VS Code's microsoft/vscode-uri behavior.
 //
 // Go's net/url follows RFC 3986 and permits '@' and ':' unencoded in path

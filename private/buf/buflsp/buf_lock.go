@@ -15,7 +15,6 @@
 package buflsp
 
 import (
-	"path/filepath"
 	"sync"
 
 	"github.com/bufbuild/buf/private/bufpkg/bufconfig"
@@ -27,7 +26,7 @@ import (
 
 // isBufLockURI reports whether uri refers to a buf.lock file.
 func isBufLockURI(fileURI uri.URI) bool {
-	return filepath.Base(fileURI.FsPath()) == bufconfig.DefaultBufLockFileName
+	return fileURIBase(fileURI) == bufconfig.DefaultBufLockFileName
 }
 
 // bufLockManager tracks open buf.lock files in the LSP session.
