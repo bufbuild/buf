@@ -15,7 +15,6 @@
 package buflsp
 
 import (
-	"path/filepath"
 	"strings"
 	"sync"
 
@@ -28,7 +27,7 @@ import (
 
 // isBufPolicyYAMLURI reports whether uri refers to a buf.policy.yaml file.
 func isBufPolicyYAMLURI(fileURI uri.URI) bool {
-	return filepath.Base(fileURI.FsPath()) == bufpolicyconfig.DefaultBufPolicyYAMLFileName
+	return fileURIBase(fileURI) == bufpolicyconfig.DefaultBufPolicyYAMLFileName
 }
 
 // bufPolicyYAMLManager tracks open buf.policy.yaml files in the LSP session.

@@ -70,6 +70,30 @@ func TestMalformedCancelRequestKeepsConnection(t *testing.T) {
 	})
 }
 
+func TestDidOpenNonFileURI(t *testing.T) {
+	t.Parallel()
+
+	protoPath, err := filepath.Abs("testdata/diagnostics/valid.proto")
+	require.NoError(t, err)
+	clientJSONConn, fileURI := setupLSPServer(t, protoPath)
+	ctx := t.Context()
+
+	require.NoError(t, clientJSONConn.Notify(ctx, protocol.MethodTextDocumentDidOpen, &protocol.DidOpenTextDocumentParams{
+		TextDocument: protocol.TextDocumentItem{
+			URI:        "diffview://nil/foo.proto",
+			LanguageID: "protobuf",
+			Version:    1,
+			Text:       `syntax = "proto3";`,
+		},
+	}))
+	var symbols []protocol.SymbolInformation
+	_, err = clientJSONConn.Call(ctx, protocol.MethodTextDocumentDocumentSymbol, &protocol.DocumentSymbolParams{
+		TextDocument: protocol.TextDocumentIdentifier{URI: fileURI},
+	}, &symbols)
+	require.NoError(t, err)
+	require.NotEmpty(t, symbols)
+}
+
 func TestClientDisconnectCancelsRequests(t *testing.T) {
 	t.Parallel()
 

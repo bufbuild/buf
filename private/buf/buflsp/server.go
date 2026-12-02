@@ -225,6 +225,9 @@ func (s *server) DidOpen(
 	ctx context.Context,
 	params *protocol.DidOpenTextDocumentParams,
 ) error {
+	if !params.TextDocument.URI.IsFile() {
+		return nil
+	}
 	if isBufYAMLURI(params.TextDocument.URI) {
 		s.bufYAMLManager.Track(params.TextDocument.URI, params.TextDocument.Text)
 		s.bufYAMLManager.CheckIgnorePaths(params.TextDocument.URI)
