@@ -470,6 +470,21 @@ func (f *file) indexSymbols() ([]*symbol, []*symbol) {
 		unresolved = append(unresolved, unresolvedSyms...)
 	}
 	unresolved = append(unresolved, f.messageToSymbols(f.ir.Options())...)
+	for extend := range seq.Values(f.ir.AllExtends()) {
+		extendee := extend.Extendee()
+		span := extend.AST().AsExtend().Extendee.Span()
+		if extendee.IsZero() || span.IsZero() {
+			continue
+		}
+		unresolved = append(unresolved, &symbol{
+			file: f,
+			span: span,
+			kind: &reference{
+				def:      extendee.AST(),
+				fullName: extendee.FullName(),
+			},
+		})
+	}
 	return resolved, unresolved
 }
 
