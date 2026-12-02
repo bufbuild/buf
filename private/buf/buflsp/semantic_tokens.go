@@ -198,6 +198,8 @@ func semanticTokensFull(file *file, celEnv *cel.Env) (*protocol.SemanticTokens, 
 				semanticType = semanticTypeStruct
 			case ast.DefKindEnum:
 				semanticType = semanticTypeEnum
+			case ast.DefKindEnumValue:
+				semanticType = semanticTypeEnumMember
 			}
 		default:
 			// Declaration symbols

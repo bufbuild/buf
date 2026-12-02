@@ -533,3 +533,53 @@ func TestPrepareRename(t *testing.T) {
 		})
 	}
 }
+
+func TestRenameOptionEnumValue(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	testProtoPath, err := filepath.Abs("testdata/definition/enum_option_values.proto")
+	require.NoError(t, err)
+	optionsProtoPath, err := filepath.Abs("testdata/definition/enum_options.proto")
+	require.NoError(t, err)
+	clientJSONConn, testURI := setupLSPServer(t, testProtoPath)
+	optionsURI := buflsp.FilePathToURI(optionsProtoPath)
+
+	position := protocol.TextDocumentPositionParams{
+		TextDocument: protocol.TextDocumentIdentifier{
+			URI: testURI,
+		},
+		Position: protocol.Position{
+			Line:      7,
+			Character: 33,
+		},
+	}
+
+	var rnge *protocol.Range
+	_, prepareErr := clientJSONConn.Call(ctx, protocol.MethodTextDocumentPrepareRename, protocol.PrepareRenameParams{
+		TextDocumentPositionParams: position,
+	}, &rnge)
+	require.NoError(t, prepareErr)
+	require.NotNil(t, rnge)
+
+	var workspaceEdit protocol.WorkspaceEdit
+	_, renameErr := clientJSONConn.Call(ctx, protocol.MethodTextDocumentRename, protocol.RenameParams{
+		TextDocumentPositionParams: position,
+		NewName:                    "LEVEL_TOP",
+	}, &workspaceEdit)
+	require.NoError(t, renameErr)
+	edit := func(line, start, end uint32) protocol.TextEdit {
+		return protocol.TextEdit{
+			Range: protocol.Range{
+				Start: protocol.Position{Line: line, Character: start},
+				End:   protocol.Position{Line: line, Character: end},
+			},
+			NewText: "LEVEL_TOP",
+		}
+	}
+	assert.ElementsMatch(t, []protocol.TextEdit{edit(8, 2, 12)}, workspaceEdit.Changes[optionsURI])
+	assert.ElementsMatch(t, []protocol.TextEdit{
+		edit(7, 33, 43),
+		edit(8, 40, 50),
+		edit(12, 42, 52),
+	}, workspaceEdit.Changes[testURI])
+}

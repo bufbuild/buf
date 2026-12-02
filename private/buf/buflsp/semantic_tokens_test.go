@@ -481,6 +481,16 @@ func TestSemanticTokensKeywords(t *testing.T) {
 				{25, 95, 1, semanticTypeNumber, "'0' number in map.keys.cel_expression"},
 			},
 		},
+		{
+			name: "enum_option_values",
+			file: "testdata/definition/enum_option_values.proto",
+			expectedTokens: []expectedToken{
+				{7, 33, 10, semanticTypeEnumMember, "'LEVEL_HIGH' option value as enumMember"},
+				{8, 40, 10, semanticTypeEnumMember, "'LEVEL_HIGH' message literal value as enumMember"},
+				{12, 42, 10, semanticTypeEnumMember, "'LEVEL_HIGH' list literal value as enumMember"},
+				{12, 54, 9, semanticTypeEnumMember, "'LEVEL_LOW' list literal value as enumMember"},
+			},
+		},
 	}
 
 	for _, tc := range testCases {

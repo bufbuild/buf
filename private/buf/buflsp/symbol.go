@@ -219,7 +219,7 @@ func (s *symbol) References(includeDeclaration bool) []protocol.Location {
 // This includes the definition (if in the same file) and all references in the same file.
 // All highlights use the [protocol.DocumentHighlightKindText] kind.
 func (s *symbol) DocumentHighlights() []protocol.DocumentHighlight {
-	// Don't highlight static symbols (services, methods, enum values)
+	// Don't highlight static symbols (services, methods)
 	if _, ok := s.kind.(*static); ok {
 		return nil
 	}
