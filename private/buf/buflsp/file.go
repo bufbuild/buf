@@ -1241,7 +1241,6 @@ func (f *file) RunChecks(ctx context.Context) {
 
 		// Update diagnostics and publish.
 		if len(diagnostics) != 0 {
-			// TODO: prefer diagnostics from the old compiler to the new compiler to remove duplicates from both.
 			f.diagnostics = diagnostics
 		}
 		f.appendAnnotations(lintSourceName, annotations)
