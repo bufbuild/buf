@@ -9,7 +9,7 @@ message Base {
 }
 
 extend google.protobuf.FileOptions {
-  optional bool file_flag = 50001;
+  optional bool file_flag = 50002;
 }
 
 extend Base {

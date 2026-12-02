@@ -470,10 +470,6 @@ func (f *file) indexSymbols() ([]*symbol, []*symbol) {
 		unresolved = append(unresolved, unresolvedSyms...)
 	}
 	unresolved = append(unresolved, f.messageToSymbols(f.ir.Options())...)
-	// The message each extend block extends: no symbol spans it (an
-	// extension's symbol spans its own name), so it refers to its
-	// declaration here, as a field's type does. One per block, nested
-	// blocks included.
 	for extend := range seq.Values(f.ir.AllExtends()) {
 		extendee := extend.Extendee()
 		span := extend.AST().AsExtend().Extendee.Span()

@@ -347,9 +347,6 @@ func TestDefinitionOptionEnumValue(t *testing.T) {
 	}
 }
 
-// TestDefinitionExtendee checks that the message an extend block extends
-// resolves to its declaration, and that the message's references include
-// its extend blocks.
 func TestDefinitionExtendee(t *testing.T) {
 	t.Parallel()
 
