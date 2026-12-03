@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- No changes yet.
+
 ## [v1.76.0] - 2026-12-03
 
 - Fix LSP go-to-definition, references, hover, and rename for file options.
@@ -1665,6 +1669,7 @@ buf check breaking proto --against .git#branch=master,subdir=proto
 
 Initial beta release.
 
+[Unreleased]: https://github.com/bufbuild/buf/compare/v1.76.0...HEAD
 [v1.76.0]: https://github.com/bufbuild/buf/compare/v1.75.0...v1.76.0
 [v1.75.0]: https://github.com/bufbuild/buf/compare/v1.74.0...v1.75.0
 [v1.74.0]: https://github.com/bufbuild/buf/compare/v1.73.0...v1.74.0
