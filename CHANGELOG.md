@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- No changes yet.
+- Add loongarch64 binaries for Linux to releases.
 
 ## [v1.76.0] - 2026-12-03
 
