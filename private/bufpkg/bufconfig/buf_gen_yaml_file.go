@@ -259,11 +259,12 @@ func writeBufGenYAMLFile(writer io.Writer, bufGenYAMLFile BufGenYAMLFile) error 
 		return err
 	}
 	externalBufGenYAMLFileV2 := externalBufGenYAMLFileV2{
-		Version: FileVersionV2.String(),
-		Clean:   bufGenYAMLFile.GenerateConfig().CleanPluginOuts(),
-		Plugins: externalPluginConfigsV2,
-		Managed: externalManagedConfigV2,
-		Inputs:  externalInputConfigsV2,
+		Version:              FileVersionV2.String(),
+		Clean:                bufGenYAMLFile.GenerateConfig().CleanPluginOuts(),
+		FileDescriptorSetOut: bufGenYAMLFile.GenerateConfig().FileDescriptorSetOut(),
+		Plugins:              externalPluginConfigsV2,
+		Managed:              externalManagedConfigV2,
+		Inputs:               externalInputConfigsV2,
 	}
 	data, err := encoding.MarshalYAML(&externalBufGenYAMLFileV2)
 	if err != nil {
@@ -503,9 +504,12 @@ type externalBufGenYAMLFileV2 struct {
 	Managed externalGenerateManagedConfigV2 `json:"managed" yaml:"managed,omitempty"`
 	// Clean, if set to true, will delete the output directories, zip files, or jar files
 	// before generation is run.
-	Clean   bool                             `json:"clean,omitempty" yaml:"clean,omitempty"`
-	Plugins []externalGeneratePluginConfigV2 `json:"plugins,omitempty" yaml:"plugins,omitempty"`
-	Inputs  []externalInputConfigV2          `json:"inputs,omitempty" yaml:"inputs,omitempty"`
+	Clean bool `json:"clean,omitempty" yaml:"clean,omitempty"`
+	// FileDescriptorSetOut, if non-empty, specifies the file path to write the
+	// serialized FileDescriptorSet to during generation.
+	FileDescriptorSetOut string                           `json:"file_descriptor_set_out,omitempty" yaml:"file_descriptor_set_out,omitempty"`
+	Plugins              []externalGeneratePluginConfigV2 `json:"plugins,omitempty" yaml:"plugins,omitempty"`
+	Inputs               []externalInputConfigV2          `json:"inputs,omitempty" yaml:"inputs,omitempty"`
 }
 
 // externalGeneratePluginConfigV2 represents a single plugin config in a v2 buf.gen.yaml file.

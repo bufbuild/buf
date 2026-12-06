@@ -127,6 +127,40 @@ plugins:
 		t,
 		// input
 		`version: v2
+clean: true
+file_descriptor_set_out: gen/descriptors.binpb
+plugins:
+  - local: custom-gen-go
+    out: gen/go
+    opt: paths=source_relative
+    strategy: directory
+`,
+		// expected output
+		`version: v2
+clean: true
+file_descriptor_set_out: gen/descriptors.binpb
+plugins:
+  - local: custom-gen-go
+    out: gen/go
+    opt: paths=source_relative
+    strategy: directory
+`,
+	)
+	testReadWriteBufGenYAMLFileRoundTrip(
+		t,
+		// input
+		`version: v2
+file_descriptor_set_out: descriptors.binpb
+`,
+		// expected output
+		`version: v2
+file_descriptor_set_out: descriptors.binpb
+`,
+	)
+	testReadWriteBufGenYAMLFileRoundTrip(
+		t,
+		// input
+		`version: v2
 managed:
   disable:
     - module: buf.build/googleapis/googleapis
@@ -468,6 +502,48 @@ plugins:
 `),
 	)
 	require.ErrorContains(t, err, "only one of remote, local or protoc_builtin")
+}
+
+func TestBufGenYAMLFileDescriptorSetOutErrors(t *testing.T) {
+	t.Parallel()
+
+	for _, invalidPath := range []string{
+		".",
+		"..",
+		"/",
+		"gen/",
+		"gen\\",
+		"gen/..",
+		"   ",
+	} {
+		t.Run(invalidPath, func(t *testing.T) {
+			t.Parallel()
+			_, err := ReadBufGenYAMLFile(
+				strings.NewReader("version: v2\nfile_descriptor_set_out: \"" + strings.ReplaceAll(invalidPath, `\`, `\\`) + "\"\n"),
+			)
+			require.ErrorContains(t, err, "invalid file_descriptor_set_out")
+		})
+	}
+
+	_, err := ReadBufGenYAMLFile(
+		strings.NewReader(`version: v1
+file_descriptor_set_out: gen/descriptors.binpb
+plugins:
+  - name: java
+    out: gen
+`),
+	)
+	require.Error(t, err)
+
+	_, err = ReadBufGenYAMLFile(
+		strings.NewReader(`version: v1beta1
+file_descriptor_set_out: gen/descriptors.binpb
+plugins:
+  - name: java
+    out: gen
+`),
+	)
+	require.Error(t, err)
 }
 
 func testReadBufGenYAMLFile(

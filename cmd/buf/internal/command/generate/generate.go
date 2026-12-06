@@ -75,6 +75,9 @@ func NewCommand(
     # "out" field for all plugins before running code generation. Defaults to false.
     # Optional.
     clean: true
+    # The file path to output a serialized google.protobuf.FileDescriptorSet alongside generated code.
+    # Optional.
+    file_descriptor_set_out: gen/descriptors.binpb
     # The plugins to run.
     # Required.
     plugins:
