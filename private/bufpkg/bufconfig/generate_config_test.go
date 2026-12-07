@@ -820,3 +820,80 @@ func TestParseConfigFromExternalV1Fail(t *testing.T) {
 		})
 	}
 }
+
+func TestParseConfigFromExternalV2FileDescriptorSetOut(t *testing.T) {
+	t.Parallel()
+	t.Run("with_plugins_and_file_descriptor_set_out", func(t *testing.T) {
+		t.Parallel()
+		externalConfig := externalBufGenYAMLFileV2{
+			Version:              "v2",
+			Clean:                true,
+			FileDescriptorSetOut: "gen/descriptors.binpb",
+			Plugins: []externalGeneratePluginConfigV2{
+				{
+					ProtocBuiltin: new("java"),
+					Out:           "gen/java",
+				},
+			},
+		}
+		expectedConfig := &generateConfig{
+			cleanPluginOuts:       true,
+			fileDescriptorSetOut:  "gen/descriptors.binpb",
+			generateManagedConfig: &generateManagedConfig{enabled: false},
+			generatePluginConfigs: []GeneratePluginConfig{
+				&generatePluginConfig{
+					generatePluginConfigType: GeneratePluginConfigTypeProtocBuiltin,
+					name:                     "java",
+					out:                      "gen/java",
+				},
+			},
+		}
+		parsedConfig, err := newGenerateConfigFromExternalFileV2(externalConfig)
+		require.NoError(t, err)
+		require.Equal(t, expectedConfig, parsedConfig)
+		require.Equal(t, "gen/descriptors.binpb", parsedConfig.FileDescriptorSetOut())
+	})
+
+	t.Run("without_plugins_only_file_descriptor_set_out", func(t *testing.T) {
+		t.Parallel()
+		parsedConfig, err := newGenerateConfigFromExternalFileV2(
+			externalBufGenYAMLFileV2{
+				Version:              "v2",
+				FileDescriptorSetOut: "descriptors.binpb",
+			},
+		)
+		require.NoError(t, err)
+		require.False(t, parsedConfig.CleanPluginOuts())
+		require.Equal(t, "descriptors.binpb", parsedConfig.FileDescriptorSetOut())
+		require.Empty(t, parsedConfig.GeneratePluginConfigs())
+		require.False(t, parsedConfig.GenerateManagedConfig().Enabled())
+	})
+}
+
+func TestNewGenerateConfigWithFileDescriptorSetOut(t *testing.T) {
+	t.Parallel()
+
+	managedConfig := NewGenerateManagedConfig(false, nil, nil)
+
+	_, err := NewGenerateConfig(false, nil, managedConfig, nil)
+	require.ErrorContains(t, err, "must specify at least one plugin")
+
+	config, err := NewGenerateConfig(
+		false,
+		nil,
+		managedConfig,
+		nil,
+		WithFileDescriptorSetOut("gen/descriptors.binpb"),
+	)
+	require.NoError(t, err)
+	require.Equal(t, "gen/descriptors.binpb", config.FileDescriptorSetOut())
+
+	_, err = NewGenerateConfig(
+		false,
+		nil,
+		managedConfig,
+		nil,
+		WithFileDescriptorSetOut("."),
+	)
+	require.ErrorContains(t, err, "invalid file_descriptor_set_out")
+}
