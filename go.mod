@@ -31,7 +31,7 @@ require (
 	github.com/klauspost/compress v1.20.5
 	github.com/klauspost/pgzip v1.3.0
 	github.com/mattn/go-colorable v0.1.16
-	github.com/moby/moby/api v1.57.0
+	github.com/moby/moby/api v1.57.1
 	github.com/moby/moby/client v0.6.3
 	github.com/quic-go/quic-go v0.66.0
 	github.com/rs/cors v1.11.1
