@@ -6,7 +6,7 @@ require (
 	buf.build/gen/go/bufbuild/bufplugin/protocolbuffers/go v1.36.12-20261002170247-538130002972.2
 	buf.build/gen/go/bufbuild/protodescriptor/protocolbuffers/go v1.36.12-20261012172039-ff528c23443f.2
 	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20261204210525-474a40234d2e.2
-	buf.build/gen/go/bufbuild/registry/connectrpc/go/v2 v2.0.2-20261130185104-c1d976dac25f.1
+	buf.build/gen/go/bufbuild/registry/connectrpc/go/v2 v2.1.0-20261130185104-c1d976dac25f.1
 	buf.build/gen/go/bufbuild/registry/protocolbuffers/go v1.36.12-20261130185104-c1d976dac25f.2
 	buf.build/go/app v0.3.0
 	buf.build/go/bufplugin v0.11.1
@@ -16,7 +16,7 @@ require (
 	buf.build/go/spdx v0.3.0
 	buf.build/go/standard v0.1.1-0.20261123142522-61705666d6b1
 	cel.dev/cel-go v0.33.4
-	connectrpc.com/connect/v2 v2.0.2
+	connectrpc.com/connect/v2 v2.1.0
 	connectrpc.com/grpcreflect/v2 v2.0.0
 	connectrpc.com/otelconnect v0.11.0
 	github.com/bufbuild/protocompile v0.14.2-0.20261202204438-8292b5d868bf
