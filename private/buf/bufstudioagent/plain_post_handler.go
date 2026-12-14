@@ -175,17 +175,17 @@ func (i *plainPostHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// trigger a `StatusBadGateway` result, and in the latter surface whatever
 		// error information came back from the server.
 		//
-		// Any error here is expected to be wrapped in a `connect.Error` struct. We
-		// need to check *first* if it's not a remote error, so we can assume the
+		// Any error here is expected to be wrapped in a `connect.Error` struct.
+		// Connect marks every client error as remote, including transport
+		// failures, so we check for response headers instead: without them the
 		// request never left the client, or a response never arrived from the
 		// server. In those scenarios we trigger a `StatusBadGateway` to signal
 		// that the upstream server is unreachable or in a bad status...
 		if connectErr := new(connect.Error); errors.As(err, &connectErr) {
 			// ... but if a response was received from the server, we assume there's
 			// error information from the server we can surface to the user by including
-			// it in the headers response, unless it is a `CodeUnknown` error. Connect
-			// marks any issues connecting with the `CodeUnknown` error.
-			if !connectErr.IsRemote() || connectErr.Code() == connect.CodeUnknown {
+			// it in the headers response, unless it is a `CodeUnknown` error.
+			if info.ResponseHeader().Len() == 0 || connectErr.Code() == connect.CodeUnknown {
 				http.Error(w, err.Error(), http.StatusBadGateway)
 				return
 			}
