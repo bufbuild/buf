@@ -184,8 +184,10 @@ func (i *plainPostHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			// ... but if a response was received from the server, we assume there's
 			// error information from the server we can surface to the user by including
 			// it in the headers response, unless it is a `CodeUnknown` error. Connect
-			// marks any issues connecting with the `CodeUnknown` error.
-			if !connectErr.IsRemote() || connectErr.Code() == connect.CodeUnknown {
+			// marks any issues connecting with the `CodeUnknown` error. Connection
+			// failures are also remote errors, so no response headers means the
+			// server never responded.
+			if !connectErr.IsRemote() || connectErr.Code() == connect.CodeUnknown || info.ResponseHeader().Len() == 0 {
 				http.Error(w, err.Error(), http.StatusBadGateway)
 				return
 			}
