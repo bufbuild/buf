@@ -849,6 +849,7 @@ func TestCELCompletionInvalidFile(t *testing.T) {
 		{name: "iter_var", line: 29, character: 41},
 		{name: "list_index", line: 33, character: 35},
 		{name: "map_index", line: 37, character: 42},
+		{name: "nested_index", line: 41, character: 46},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

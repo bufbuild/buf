@@ -836,7 +836,7 @@ func celIRExpr(exprInfo celExpressionInfo, layers []celComprehensionLayer, expr 
 			irType, member = celIRField(irType, member, name)
 			rest = strings.TrimSpace(rest[1:])[len(name):]
 		case '[':
-			end := strings.IndexByte(rest, ']')
+			end := celClosingBracket(rest)
 			switch {
 			case end < 0:
 				return ir.Type{}, ir.Member{}
@@ -856,6 +856,33 @@ func celIRExpr(exprInfo celExpressionInfo, layers []celComprehensionLayer, expr 
 		}
 	}
 	return irType, member
+}
+
+// celClosingBracket returns the index of the ']' that closes the '[' at the
+// start of s, skipping string literals, or -1.
+func celClosingBracket(s string) int {
+	depth := 0
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case quote != 0 && c == '\\':
+			i++
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '[':
+			depth++
+		case c == ']':
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
 }
 
 // celLeadingIdent returns the identifier at the start of s.

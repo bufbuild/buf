@@ -37,6 +37,11 @@ message InvalidCollections {
     id: "invalid.map_index"
     expression: "this.locations[\"home\"]."
   };
+  option (buf.validate.message).cel = {
+    id: "invalid.nested_index"
+    expression: "this.locations[this.keys[0]]."
+  };
   repeated InvalidAddress addresses = 1;
   map<string, InvalidAddress> locations = 2;
+  repeated string keys = 3;
 }
