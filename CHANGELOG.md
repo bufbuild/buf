@@ -2,7 +2,8 @@
 
 ## [Unreleased]
 
-- No changes yet.
+- Add `buf registry webhook` commands to create, get information about, list, update, delete,
+  and ping BSR webhooks scoped to an instance, organization, or module.
 
 ## [v1.76.0] - 2026-12-03
 
@@ -24,8 +25,6 @@
   LSP go-to-definition cannot be accidentally edited.
 - Fix LSP hover and highlighting of CEL expressions whose proto strings contain escape sequences,
   which placed the ranges of string literals, and of tokens after a `\u` or `\U` escape, wrongly.
-- Add `buf registry webhook` commands to create, list, update, delete, and ping BSR webhooks
-  scoped to an instance, organization, or module.
 - Fix `buf build --type=X` filters to correctly mark non-targeted files as imports. The `is_import`
   comment in `image.proto` is also updated to describe this. Image filtering now has a unified order
   across commands, where `--path` applies first, then `--type`, then `--exclude-imports`. Some
