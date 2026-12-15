@@ -2,7 +2,8 @@
 
 ## [Unreleased]
 
-- No changes yet.
+- Add a `file_descriptor_set_out` option to `buf.gen.yaml` v2 to write a serialized
+  `google.protobuf.FileDescriptorSet` alongside generated code.
 
 ## [v1.76.0] - 2026-12-03
 

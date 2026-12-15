@@ -16,6 +16,9 @@ package bufconfig
 
 import (
 	"errors"
+	"fmt"
+	"path"
+	"strings"
 
 	"buf.build/go/standard/xslices"
 )
@@ -25,8 +28,11 @@ type GenerateConfig interface {
 	// CleanPluginOuts is whether to delete the output directories, zip files, or jar files before
 	// generation is run.
 	CleanPluginOuts() bool
+	// FileDescriptorSetOut returns the output file path for the FileDescriptorSet, if configured.
+	// This will always be empty in v1beta1 and v1.
+	FileDescriptorSetOut() string
 	// GeneratePluginConfigs returns the plugin configurations. This will always be
-	// non-empty. Zero plugin configs will cause an error at construction time.
+	// non-empty in v1beta1 and v1.
 	GeneratePluginConfigs() []GeneratePluginConfig
 	// GenerateManagedConfig returns the managed mode configuration.
 	// This may will never be nil.
@@ -45,25 +51,54 @@ func NewGenerateConfig(
 	generatePluginConfigs []GeneratePluginConfig,
 	generateManagedConfig GenerateManagedConfig,
 	generateTypeConfig GenerateTypeConfig,
+	options ...GenerateConfigOption,
 ) (GenerateConfig, error) {
-	if len(generatePluginConfigs) == 0 {
+	generateConfigOptions := newGenerateConfigOptions()
+	for _, option := range options {
+		option(generateConfigOptions)
+	}
+	if err := validateFileDescriptorSetOut(generateConfigOptions.fileDescriptorSetOut); err != nil {
+		return nil, err
+	}
+	if len(generatePluginConfigs) == 0 && generateConfigOptions.fileDescriptorSetOut == "" {
 		return nil, newNoPluginsError()
 	}
 	return &generateConfig{
 		cleanPluginOuts:       cleanPluginOuts,
+		fileDescriptorSetOut:  generateConfigOptions.fileDescriptorSetOut,
 		generatePluginConfigs: generatePluginConfigs,
 		generateManagedConfig: generateManagedConfig,
 		generateTypeConfig:    generateTypeConfig,
 	}, nil
 }
 
+// GenerateConfigOption is an option for a new GenerateConfig.
+type GenerateConfigOption func(*generateConfigOptions)
+
+// WithFileDescriptorSetOut returns a new GenerateConfigOption that sets the output file path
+// for the FileDescriptorSet.
+func WithFileDescriptorSetOut(fileDescriptorSetOut string) GenerateConfigOption {
+	return func(generateConfigOptions *generateConfigOptions) {
+		generateConfigOptions.fileDescriptorSetOut = fileDescriptorSetOut
+	}
+}
+
 // *** PRIVATE ***
 
 type generateConfig struct {
 	cleanPluginOuts       bool
+	fileDescriptorSetOut  string
 	generatePluginConfigs []GeneratePluginConfig
 	generateManagedConfig GenerateManagedConfig
 	generateTypeConfig    GenerateTypeConfig
+}
+
+type generateConfigOptions struct {
+	fileDescriptorSetOut string
+}
+
+func newGenerateConfigOptions() *generateConfigOptions {
+	return &generateConfigOptions{}
 }
 
 func newGenerateConfigFromExternalFileV1Beta1(
@@ -116,6 +151,9 @@ func newGenerateConfigFromExternalFileV1(
 func newGenerateConfigFromExternalFileV2(
 	externalFile externalBufGenYAMLFileV2,
 ) (GenerateConfig, error) {
+	if err := validateFileDescriptorSetOut(externalFile.FileDescriptorSetOut); err != nil {
+		return nil, err
+	}
 	generateManagedConfig, err := newGenerateManagedConfigFromExternalV2(externalFile.Managed)
 	if err != nil {
 		return nil, err
@@ -129,6 +167,7 @@ func newGenerateConfigFromExternalFileV2(
 	}
 	return &generateConfig{
 		cleanPluginOuts:       externalFile.Clean,
+		fileDescriptorSetOut:  externalFile.FileDescriptorSetOut,
 		generateManagedConfig: generateManagedConfig,
 		generatePluginConfigs: generatePluginConfigs,
 	}, nil
@@ -136,6 +175,10 @@ func newGenerateConfigFromExternalFileV2(
 
 func (g *generateConfig) CleanPluginOuts() bool {
 	return g.cleanPluginOuts
+}
+
+func (g *generateConfig) FileDescriptorSetOut() string {
+	return g.fileDescriptorSetOut
 }
 
 func (g *generateConfig) GeneratePluginConfigs() []GeneratePluginConfig {
@@ -151,6 +194,30 @@ func (g *generateConfig) GenerateTypeConfig() GenerateTypeConfig {
 }
 
 func (*generateConfig) isGenerateConfig() {}
+
+func validateFileDescriptorSetOut(fileDescriptorSetOut string) error {
+	if fileDescriptorSetOut == "" {
+		return nil
+	}
+	if strings.TrimSpace(fileDescriptorSetOut) == "" {
+		return fmt.Errorf("invalid file_descriptor_set_out %q: must be a file path", fileDescriptorSetOut)
+	}
+	if strings.HasSuffix(fileDescriptorSetOut, "/") || strings.HasSuffix(fileDescriptorSetOut, "\\") {
+		return fmt.Errorf("invalid file_descriptor_set_out %q: must be a file path, not a directory", fileDescriptorSetOut)
+	}
+	cleanPath := path.Clean(strings.ReplaceAll(fileDescriptorSetOut, "\\", "/"))
+	baseName := path.Base(cleanPath)
+	if cleanPath == "." ||
+		cleanPath == ".." ||
+		cleanPath == "/" ||
+		baseName == "." ||
+		baseName == ".." ||
+		baseName == "/" ||
+		strings.HasSuffix(cleanPath, ":") {
+		return fmt.Errorf("invalid file_descriptor_set_out %q: must be a file path, not a directory", fileDescriptorSetOut)
+	}
+	return nil
+}
 
 func newNoPluginsError() error {
 	return errors.New("must specify at least one plugin")

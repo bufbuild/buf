@@ -35,6 +35,7 @@ import (
 	"github.com/bufbuild/buf/cmd/buf/internal/internaltesting"
 	"github.com/bufbuild/buf/private/buf/buftesting"
 	"github.com/bufbuild/buf/private/pkg/normalpath"
+	"github.com/bufbuild/buf/private/pkg/protoencoding"
 	"github.com/bufbuild/buf/private/pkg/storage"
 	"github.com/bufbuild/buf/private/pkg/storage/storagearchive"
 	"github.com/bufbuild/buf/private/pkg/storage/storagemem"
@@ -42,6 +43,8 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/reflect/protodesc"
+	"google.golang.org/protobuf/types/descriptorpb"
 )
 
 // TODO FUTURE: this has to change if we split up this repository
@@ -716,6 +719,199 @@ func TestBoolPointerFlagFalseSpecified(t *testing.T) {
 func TestBoolPointerFlagUnspecified(t *testing.T) {
 	t.Parallel()
 	testParseBoolPointer(t, "test-name", nil)
+}
+
+func TestGenerateFileDescriptorSetOut(t *testing.T) {
+	t.Parallel()
+
+	t.Run("standalone_with_source_info_managed_mode_and_mtime", func(t *testing.T) {
+		t.Parallel()
+		srcDirPath := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(srcDirPath, "foo", "v1"), 0755))
+		require.NoError(
+			t,
+			os.WriteFile(
+				filepath.Join(srcDirPath, "buf.yaml"),
+				[]byte("version: v2\n"),
+				0600,
+			),
+		)
+		require.NoError(
+			t,
+			os.WriteFile(
+				filepath.Join(srcDirPath, "foo", "v1", "foo.proto"),
+				[]byte("syntax = \"proto3\";\n\npackage foo.v1;\n\n// Greeting represents a hello message.\nmessage Greeting {\n  string text = 1;\n}\n"),
+				0600,
+			),
+		)
+
+		outDirPath := t.TempDir()
+		template := `version: v2
+file_descriptor_set_out: nested/fds/descriptors.binpb
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: acme/gen
+`
+		testRunSuccess(
+			t,
+			"--output",
+			outDirPath,
+			"--template",
+			template,
+			srcDirPath,
+		)
+
+		fdsFilePath := filepath.Join(outDirPath, "nested", "fds", "descriptors.binpb")
+		data, err := os.ReadFile(fdsFilePath)
+		require.NoError(t, err)
+
+		fds := &descriptorpb.FileDescriptorSet{}
+		require.NoError(t, protoencoding.NewWireUnmarshaler(nil).Unmarshal(data, fds))
+		require.Len(t, fds.GetFile(), 1)
+		fileDescriptorProto := fds.GetFile()[0]
+		assert.Equal(t, "foo/v1/foo.proto", fileDescriptorProto.GetName())
+		assert.Equal(t, "acme/gen/foo/v1;foov1", fileDescriptorProto.GetOptions().GetGoPackage())
+		require.NotEmpty(t, fileDescriptorProto.GetSourceCodeInfo().GetLocation())
+
+		var foundComment bool
+		for _, loc := range fileDescriptorProto.GetSourceCodeInfo().GetLocation() {
+			if strings.Contains(loc.GetLeadingComments(), "Greeting represents a hello message.") {
+				foundComment = true
+				break
+			}
+		}
+		assert.True(t, foundComment, "expected leading comment in SourceCodeInfo")
+
+		_, err = protodesc.NewFiles(fds)
+		require.NoError(t, err)
+
+		// Verify unchanged re-runs preserve mtime.
+		past := time.Now().Add(-time.Hour)
+		require.NoError(t, os.Chtimes(fdsFilePath, past, past))
+		testRunSuccess(
+			t,
+			"--output",
+			outDirPath,
+			"--template",
+			template,
+			srcDirPath,
+		)
+		info, err := os.Stat(fdsFilePath)
+		require.NoError(t, err)
+		assert.Equal(t, past.Truncate(time.Second), info.ModTime().Truncate(time.Second))
+	})
+
+	t.Run("with_plugin_and_clean", func(t *testing.T) {
+		t.Parallel()
+		outDirPath := t.TempDir()
+		staleFilePath := filepath.Join(outDirPath, "gen", "stale.txt")
+		require.NoError(t, os.MkdirAll(filepath.Dir(staleFilePath), 0755))
+		require.NoError(t, os.WriteFile(staleFilePath, []byte("stale"), 0600))
+
+		template := `version: v2
+clean: true
+file_descriptor_set_out: gen/descriptors.binpb
+plugins:
+  - protoc_builtin: java
+    out: gen
+`
+		testRunSuccess(
+			t,
+			"--output",
+			outDirPath,
+			"--template",
+			template,
+			filepath.Join("testdata", "v2", "simple"),
+		)
+
+		_, err := os.Stat(staleFilePath)
+		require.ErrorIs(t, err, fs.ErrNotExist)
+		_, err = os.Stat(filepath.Join(outDirPath, "gen", "a", "v1", "A.java"))
+		require.NoError(t, err)
+
+		data, err := os.ReadFile(filepath.Join(outDirPath, "gen", "descriptors.binpb"))
+		require.NoError(t, err)
+		fds := &descriptorpb.FileDescriptorSet{}
+		require.NoError(t, protoencoding.NewWireUnmarshaler(nil).Unmarshal(data, fds))
+		require.Len(t, fds.GetFile(), 1)
+		assert.Equal(t, "a/v1/a.proto", fds.GetFile()[0].GetName())
+		_, err = protodesc.NewFiles(fds)
+		require.NoError(t, err)
+	})
+
+	t.Run("with_imports_and_multiple_inputs", func(t *testing.T) {
+		t.Parallel()
+		inputDirA := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(inputDirA, "alpha", "v1"), 0755))
+		require.NoError(t, os.WriteFile(filepath.Join(inputDirA, "buf.yaml"), []byte("version: v2\n"), 0600))
+		require.NoError(
+			t,
+			os.WriteFile(
+				filepath.Join(inputDirA, "alpha", "v1", "alpha.proto"),
+				[]byte("syntax = \"proto3\";\npackage alpha.v1;\nimport \"google/protobuf/timestamp.proto\";\nmessage Alpha { google.protobuf.Timestamp created_at = 1; }\n"),
+				0600,
+			),
+		)
+
+		inputDirB := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(inputDirB, "beta", "v1"), 0755))
+		require.NoError(t, os.WriteFile(filepath.Join(inputDirB, "buf.yaml"), []byte("version: v2\n"), 0600))
+		require.NoError(
+			t,
+			os.WriteFile(
+				filepath.Join(inputDirB, "beta", "v1", "beta.proto"),
+				[]byte("syntax = \"proto3\";\npackage beta.v1;\nimport \"google/protobuf/timestamp.proto\";\nmessage Beta { google.protobuf.Timestamp updated_at = 1; }\n"),
+				0600,
+			),
+		)
+
+		outDirPath := t.TempDir()
+		template := fmt.Sprintf(
+			"version: v2\nfile_descriptor_set_out: descriptors.binpb\ninputs:\n  - directory: %q\n  - directory: %q\n",
+			inputDirA,
+			inputDirB,
+		)
+		testRunSuccess(
+			t,
+			"--output",
+			outDirPath,
+			"--template",
+			template,
+		)
+
+		data, err := os.ReadFile(filepath.Join(outDirPath, "descriptors.binpb"))
+		require.NoError(t, err)
+		fds := &descriptorpb.FileDescriptorSet{}
+		require.NoError(t, protoencoding.NewWireUnmarshaler(nil).Unmarshal(data, fds))
+		files, err := protodesc.NewFiles(fds)
+		require.NoError(t, err)
+		_, err = files.FindFileByPath("google/protobuf/timestamp.proto")
+		require.NoError(t, err)
+		_, err = files.FindFileByPath("alpha/v1/alpha.proto")
+		require.NoError(t, err)
+		_, err = files.FindFileByPath("beta/v1/beta.proto")
+		require.NoError(t, err)
+	})
+
+	t.Run("invalid_path_fails", func(t *testing.T) {
+		t.Parallel()
+		testRunStdoutStderr(
+			t,
+			nil,
+			1,
+			``,
+			`Failure: decode config file: invalid file_descriptor_set_out "gen/": must be a file path, not a directory`,
+			"--output",
+			t.TempDir(),
+			"--template",
+			`version: v2
+file_descriptor_set_out: gen/
+`,
+			filepath.Join("testdata", "v2", "simple"),
+		)
+	})
 }
 
 func testGenerateInsertionPointV1(

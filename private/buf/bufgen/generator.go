@@ -15,11 +15,14 @@
 package bufgen
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"buf.build/go/app"
@@ -36,8 +39,12 @@ import (
 	"github.com/bufbuild/buf/private/gen/proto/connect/buf/alpha/registry/v1alpha1/registryv1alpha1connect"
 	registryv1alpha1 "github.com/bufbuild/buf/private/gen/proto/go/buf/alpha/registry/v1alpha1"
 	"github.com/bufbuild/buf/private/pkg/connectclient"
+	"github.com/bufbuild/buf/private/pkg/protodescriptor"
+	"github.com/bufbuild/buf/private/pkg/protoencoding"
+	"github.com/bufbuild/buf/private/pkg/storage"
 	"github.com/bufbuild/buf/private/pkg/storage/storageos"
 	"github.com/bufbuild/buf/private/pkg/thread"
+	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/pluginpb"
 )
 
@@ -128,7 +135,103 @@ func (g *generator) Generate(
 			return err
 		}
 	}
-	return responseWriter.Close(ctx)
+	if err := responseWriter.Close(ctx); err != nil {
+		return err
+	}
+	if fileDescriptorSetOut := config.FileDescriptorSetOut(); fileDescriptorSetOut != "" {
+		if err := g.writeFileDescriptorSet(
+			ctx,
+			images,
+			generateOptions.baseOutDirPath,
+			fileDescriptorSetOut,
+		); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (g *generator) writeFileDescriptorSet(
+	ctx context.Context,
+	images []bufimage.Image,
+	baseOutDir string,
+	fileDescriptorSetOut string,
+) error {
+	fileDescriptorSet := imagesToFileDescriptorSet(images)
+	data, err := protoencoding.NewWireMarshaler().Marshal(fileDescriptorSet)
+	if err != nil {
+		return err
+	}
+	out := filepath.Clean(filepath.FromSlash(fileDescriptorSetOut))
+	if baseOutDir != "" && baseOutDir != "." {
+		out = filepath.Join(baseOutDir, out)
+	}
+	outDir := filepath.Dir(out)
+	outBase := filepath.Base(out)
+	if err := os.MkdirAll(outDir, 0755); err != nil {
+		return err
+	}
+	readWriteBucket, err := g.storageosProvider.NewReadWriteBucket(
+		outDir,
+		storageos.ReadWriteBucketWithSymlinksIfSupported(),
+	)
+	if err != nil {
+		return err
+	}
+	existingData, err := storage.ReadPath(ctx, readWriteBucket, outBase)
+	if err == nil && bytes.Equal(existingData, data) {
+		g.logger.DebugContext(ctx, "skipping unchanged file descriptor set", slog.String("path", out))
+		return nil
+	}
+	return storage.PutPath(ctx, readWriteBucket, outBase, data, storage.PutWithAtomic())
+}
+
+func imagesToFileDescriptorSet(images []bufimage.Image) *descriptorpb.FileDescriptorSet {
+	if len(images) == 1 {
+		return bufimage.ImageToFileDescriptorSet(images[0])
+	}
+	var orderedPaths []string
+	fileByPath := make(map[string]*descriptorpb.FileDescriptorProto)
+	nonImportPaths := make(map[string]struct{})
+	for _, image := range images {
+		for _, imageFile := range image.Files() {
+			path := imageFile.Path()
+			if _, ok := fileByPath[path]; !ok {
+				orderedPaths = append(orderedPaths, path)
+				fileByPath[path] = imageFile.FileDescriptorProto()
+			}
+			if !imageFile.IsImport() {
+				if _, ok := nonImportPaths[path]; !ok {
+					nonImportPaths[path] = struct{}{}
+					fileByPath[path] = imageFile.FileDescriptorProto()
+				}
+			}
+		}
+	}
+	fileDescriptorProtos := make([]*descriptorpb.FileDescriptorProto, 0, len(orderedPaths))
+	visitedPaths := make(map[string]struct{}, len(orderedPaths))
+	var visit func(string)
+	visit = func(path string) {
+		if _, ok := visitedPaths[path]; ok {
+			return
+		}
+		fileDescriptorProto, ok := fileByPath[path]
+		if !ok {
+			return
+		}
+		visitedPaths[path] = struct{}{}
+		for _, depPath := range slices.Concat(
+			fileDescriptorProto.GetDependency(),
+			fileDescriptorProto.GetOptionDependency(),
+		) {
+			visit(depPath)
+		}
+		fileDescriptorProtos = append(fileDescriptorProtos, fileDescriptorProto)
+	}
+	for _, path := range orderedPaths {
+		visit(path)
+	}
+	return protodescriptor.FileDescriptorSetForFileDescriptors(fileDescriptorProtos...)
 }
 
 func (g *generator) generateCode(
