@@ -50,11 +50,7 @@ func (e celExpressionInfo) celVariable(name string) (ir.Type, ir.Member) {
 	return ir.Type{}, ir.Member{}
 }
 
-// celIRPath returns the type and member of the last field of names, a path of
-// fields from the protovalidate variable root, by walking the IR, or zeros if
-// the path does not resolve. With no names, it returns those of root. It
-// resolves a path the checker cannot type, as in an expression that does not
-// type-check or a file whose types protodesc rejects.
+// celIRPath walks the field path names from the variable root through the IR.
 func (e celExpressionInfo) celIRPath(root string, names []string) (ir.Type, ir.Member) {
 	irType, member := e.celVariable(root)
 	for _, name := range names {

@@ -84,9 +84,7 @@ func getCELCompletionItems(
 
 			exprCELEnv := exprInfo.celEnv(file, celEnv)
 
-			// Determine the content to analyze for member access by stripping outer
-			// context layers: comprehension bodies first (to bind their iteration
-			// variables), then has() macro arguments.
+			// Strip comprehension bodies, then has() arguments.
 			memberAccessContent := celContent
 			var layers []celComprehensionLayer
 			for {
@@ -94,9 +92,8 @@ func getCELCompletionItems(
 				if !inBody {
 					break
 				}
-				// The layers that the range closes are no longer in scope. In a
-				// chain such as "list.map(x, x.name).all(y, y.", the range of the
-				// second layer is parsed as "x.name", and is the whole call.
+				// Layers closed by the range are out of scope. In a chain, the
+				// range holds the closed call's body, so rebuild the whole call.
 				for ; closes > 0 && len(layers) > 0; closes-- {
 					closed := layers[len(layers)-1]
 					layers = layers[:len(layers)-1]
@@ -123,8 +120,7 @@ func getCELCompletionItems(
 				if receiverCELType == nil {
 					receiverCELType = celIRPathType(exprInfo, layers, receiverExpr)
 				}
-				// The fields of a message receiver come from its IR, which has
-				// their documentation.
+				// Take message fields from the IR, which has their documentation.
 				if messageType := celMessageIRType(file, receiverCELType); !messageType.IsZero() {
 					items = append(items, celProtoFieldCompletionItems(messageType)...)
 				}
@@ -343,12 +339,8 @@ func celParseIteratorBody(celContent string) (layer celComprehensionLayer, close
 	}
 	body := strings.TrimLeft(afterComma, " \t\r\n")
 	rangeCandidate := strings.TrimRight(celContent[:bestIdx], " \t\r\n")
-	// Unbalanced closing parens close comprehensions that were already peeled.
-	// Trailing ones appear when this expression is chained on them — e.g.
-	// "this.items.filter(item, item.zip_code > 0).all(addr, addr." yields a range
-	// candidate of "item.zip_code > 0)" with one unmatched ")". Otherwise they
-	// end before an operator, as in "x.ok) && this.items", whose range is the
-	// receiver of the macro.
+	// Unbalanced closing parens close earlier comprehensions. When trailing,
+	// this one is chained on them.
 	unmatched := celUnmatchedCloseParens(rangeCandidate)
 	for unmatched > closes && strings.HasSuffix(rangeCandidate, ")") {
 		rangeCandidate = strings.TrimRight(rangeCandidate[:len(rangeCandidate)-1], " \t\r\n")
@@ -364,8 +356,8 @@ func celParseIteratorBody(celContent string) (layer celComprehensionLayer, close
 	return celComprehensionLayer{rangeExpr: rangeCandidate, iterVar: candidate, macro: bestMacro}, closes, chained, body, true
 }
 
-// celUnmatchedCloseParens returns the number of closing parens in s, outside of
-// string literals, less the number of opening parens.
+// celUnmatchedCloseParens returns the closing parens in s less the opening
+// ones, ignoring string literals.
 func celUnmatchedCloseParens(s string) int {
 	var unmatched int
 	var quote byte
@@ -825,9 +817,7 @@ func celFormatOverloadSignature(name string, o *decls.OverloadDecl) string {
 	return fmt.Sprintf("%s%s(%s) -> %s", prefix, name, strings.Join(parts, ", "), result)
 }
 
-// celComprehensionLayer is a comprehension the cursor is in the body of, such
-// as `this.items.all(item, ` with rangeExpr "this.items", iterVar "item", and
-// macro "all".
+// celComprehensionLayer is a comprehension the cursor is in the body of.
 type celComprehensionLayer struct {
 	rangeExpr string
 	iterVar   string
@@ -839,9 +829,8 @@ func celIsListOrMap(t *types.Type) bool {
 	return t != nil && (t.Kind() == types.ListKind || t.Kind() == types.MapKind)
 }
 
-// celIRPathType returns the type of expr, a path of fields from a protovalidate
-// variable such as `this.address`, by walking the IR, or nil if it is not one
-// or its root is an iteration variable of layers.
+// celIRPathType returns the type of expr, such as `this.address`, by walking
+// the IR, or nil if it is not a field path from a protovalidate variable.
 func celIRPathType(exprInfo celExpressionInfo, layers []celComprehensionLayer, expr string) *types.Type {
 	names := strings.Split(expr, ".")
 	for i, name := range names {
@@ -857,14 +846,10 @@ func celIRPathType(exprInfo celExpressionInfo, layers []celComprehensionLayer, e
 	return celMemberType(exprInfo.celIRPath(names[0], names[1:]))
 }
 
-// celTypeInLayers returns the type of expr in the body of the comprehensions
-// layers, or nil if it does not type-check.
-//
-// The environment does not declare iteration variables, so expr is checked
-// nested in a map over each layer's range, as in
-// `this.items.map(item, item.address)`, which binds them with CEL's own scoping,
-// shadowing included. The result is a list for each layer, around the type of
-// expr.
+// celTypeInLayers returns the type of expr in the body of layers, or nil if it
+// does not type-check. The environment does not declare iteration variables, so
+// expr is checked nested in a map over each layer's range, as in
+// `this.items.map(item, item.address)`.
 func celTypeInLayers(env *cel.Env, layers []celComprehensionLayer, expr string) *types.Type {
 	for _, layer := range slices.Backward(layers) {
 		expr = "(" + layer.rangeExpr + ").map(" + layer.iterVar + ", " + expr + ")"

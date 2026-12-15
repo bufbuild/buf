@@ -263,8 +263,7 @@ func findStandaloneFunctionName(celByteOffset int, funcName string, exprString s
 	return -1, -1, false
 }
 
-// celMessageIRType returns the IR message named by the CEL type t, or zero if t
-// is not a message in file or its imports.
+// celMessageIRType returns the IR message for the CEL type t, or zero.
 func celMessageIRType(file *file, t *types.Type) ir.Type {
 	if t == nil || t.Kind() != types.StructKind || file.ir == nil {
 		return ir.Type{}

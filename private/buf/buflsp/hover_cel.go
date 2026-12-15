@@ -334,9 +334,7 @@ func walkCELExprForHover(
 						}
 					}
 					hoverInfo.operandType = typeMap[sel.Operand().ID()]
-					// Without a checked type, as in an expression that does not
-					// type-check, resolve a path of fields from a protovalidate
-					// variable through the IR.
+					// Unchecked expression: fall back to the IR.
 					if hoverInfo.operandType == nil {
 						if root, names, ok := celSelectPath(sel); ok && !compVars[root] {
 							_, hoverInfo.protoMember = exprInfo.celIRPath(root, names)
@@ -698,8 +696,8 @@ func celProtovalidateLink(anchor string) string {
 	return "[Protovalidate CEL Extensions](https://protovalidate.com/reference/cel_extensions/#" + anchor + ")"
 }
 
-// celSelectPath returns the root identifier and field names of sel, a chain of
-// field selections such as `this.address.city`, or false if it is not one.
+// celSelectPath splits a selection chain such as `this.address.city` into its
+// root identifier and field names.
 func celSelectPath(sel ast.SelectExpr) (string, []string, bool) {
 	names := []string{sel.FieldName()}
 	operand := sel.Operand()

@@ -534,8 +534,7 @@ func TestCELCompletion(t *testing.T) {
 			expectedNotContains: []string{"in"},
 		},
 		{
-			// Chained on map(): `label` is bound to the result of the transform,
-			// a string, and not to an Item.
+			// Chained on map(): `label` is a string, not an Item.
 			name:                "chained_map_iter_var",
 			line:                264,
 			character:           67, // closing `"` after `...all(label, label.`
@@ -543,8 +542,7 @@ func TestCELCompletion(t *testing.T) {
 			expectedNotContains: []string{"label", "addresses", "all"},
 		},
 		{
-			// Chained on map() with a list transform: `addresses` is a list of
-			// Address, so list methods and macros are offered, not Address fields.
+			// Chained on map(): `addresses` is a list, so list members are offered.
 			name:                "chained_map_list_iter_var",
 			line:                268,
 			character:           79, // closing `"` after `...all(addresses, addresses.`
@@ -552,7 +550,7 @@ func TestCELCompletion(t *testing.T) {
 			expectedNotContains: []string{"city", "label", "startsWith"},
 		},
 		{
-			// A comprehension over a map binds its iteration variable to the keys.
+			// Over a map, the iteration variable is a key.
 			name:                "map_range_iter_var",
 			line:                279,
 			character:           45, // closing `"` after `...all(key, key.`
@@ -560,7 +558,7 @@ func TestCELCompletion(t *testing.T) {
 			expectedNotContains: []string{"city", "country"},
 		},
 		{
-			// The inner `x` shadows the outer `x`, an Item, and is an Address.
+			// The inner `x` shadows the outer one.
 			name:                "shadowed_iter_var",
 			line:                290,
 			character:           56, // closing `"` after `...all(x, x.`
@@ -568,8 +566,7 @@ func TestCELCompletion(t *testing.T) {
 			expectedNotContains: []string{"label", "addresses"},
 		},
 		{
-			// The first all() is closed before `&&`, so `y` is bound to the
-			// elements of the second range, Items.
+			// The first all() is closed, so `y` is an Item.
 			name:                "joined_comprehension_iter_var",
 			line:                301,
 			character:           73, // closing `"` after `...all(y, y.`
@@ -577,7 +574,7 @@ func TestCELCompletion(t *testing.T) {
 			expectedNotContains: []string{"startsWith"},
 		},
 		{
-			// The `)` in the string literal does not close the all() over `x`.
+			// A `)` in a string literal does not close the all().
 			name:                "paren_string_iter_var",
 			line:                312,
 			character:           74, // closing `"` after `...all(a, x.`
@@ -789,9 +786,8 @@ func TestCELCompletion(t *testing.T) {
 	}
 }
 
-// TestCELCompletionInvalidFile tests completion in a file that protodesc
-// rejects, whose types are not registered with CEL, so the receiver's type
-// comes from the IR.
+// TestCELCompletionInvalidFile tests completion in a file protodesc rejects,
+// where the receiver's type comes from the IR.
 func TestCELCompletionInvalidFile(t *testing.T) {
 	t.Parallel()
 
