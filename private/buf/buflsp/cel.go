@@ -268,7 +268,15 @@ func celMessageIRType(file *file, t *types.Type) ir.Type {
 	if t == nil || t.Kind() != types.StructKind || file.ir == nil {
 		return ir.Type{}
 	}
-	symbol := file.ir.FindSymbol(ir.FullName(t.TypeName()))
+	name := ir.FullName(t.TypeName())
+	symbol := file.ir.FindSymbol(name)
+	// The checker also knows the types of indirect imports.
+	for imp := range seq.Values(file.ir.TransitiveImports()) {
+		if !symbol.IsZero() {
+			break
+		}
+		symbol = imp.FindSymbol(name)
+	}
 	if symbol.IsZero() || symbol.Kind() != ir.SymbolKindMessage {
 		return ir.Type{}
 	}

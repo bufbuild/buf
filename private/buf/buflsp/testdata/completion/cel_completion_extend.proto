@@ -115,3 +115,12 @@ extend buf.validate.MapRules {
     expression: "this."
   }];
 }
+
+// `this` in a predefined FieldMaskRules rule is a google.protobuf.FieldMask,
+// which validate.proto imports but this file does not.
+extend buf.validate.FieldMaskRules {
+  bool field_mask_this = 80048959 [(buf.validate.predefined).cel = {
+    id: "field_mask.this"
+    expression: "this."
+  }];
+}

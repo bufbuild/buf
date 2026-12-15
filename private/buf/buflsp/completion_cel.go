@@ -85,25 +85,7 @@ func getCELCompletionItems(
 			exprCELEnv := exprInfo.celEnv(file, celEnv)
 
 			// Strip comprehension bodies, then has() arguments.
-			memberAccessContent := celContent
-			var layers []celComprehensionLayer
-			for {
-				layer, closes, chained, body, inBody := celParseIteratorBody(memberAccessContent)
-				if !inBody {
-					break
-				}
-				// Layers closed by the range are out of scope. In a chain, the
-				// range holds the closed call's body, so rebuild the whole call.
-				for ; closes > 0 && len(layers) > 0; closes-- {
-					closed := layers[len(layers)-1]
-					layers = layers[:len(layers)-1]
-					if chained {
-						layer.rangeExpr = "(" + closed.rangeExpr + ")." + closed.macro + "(" + closed.iterVar + ", " + layer.rangeExpr + ")"
-					}
-				}
-				layers = append(layers, layer)
-				memberAccessContent = body
-			}
+			layers, memberAccessContent := celEnclosingComprehensions(celContent)
 
 			// has() macro argument context: strip "has(" so the inner select
 			// expression is handled by the regular member access path below.
@@ -118,7 +100,7 @@ func getCELCompletionItems(
 				var items []protocol.CompletionItem
 				receiverCELType := celTypeInLayers(exprCELEnv, layers, receiverExpr)
 				if receiverCELType == nil {
-					receiverCELType = celIRPathType(exprInfo, layers, receiverExpr)
+					receiverCELType = celIRExprType(exprInfo, layers, receiverExpr)
 				}
 				// Take message fields from the IR, which has their documentation.
 				if messageType := celMessageIRType(file, receiverCELType); !messageType.IsZero() {
@@ -236,6 +218,21 @@ func celExtractReceiver(s string) string {
 	return s[i:]
 }
 
+// celOpeningQuote returns the index of the unescaped quote that opens the
+// string literal closed by the quote at s[end], or -1.
+func celOpeningQuote(s string, end int) int {
+	for start := end; ; {
+		start = strings.LastIndexByte(s[:start], s[end])
+		backslashes := 0
+		for start-backslashes > 0 && s[start-backslashes-1] == '\\' {
+			backslashes++
+		}
+		if start < 0 || backslashes%2 == 0 {
+			return start
+		}
+	}
+}
+
 // celScanBalanced scans backwards from position i in s to find the matching
 // open delimiter for the closing delimiter at s[i-1]. Returns the new position
 // and true on success, or (0, false) if the delimiters are unbalanced.
@@ -248,6 +245,10 @@ func celScanBalanced(s string, i int, open, closeDelim byte) (int, bool) {
 			depth++
 		case open:
 			depth--
+		case '"', '\'':
+			if quoteStart := celOpeningQuote(s, i-1); quoteStart >= 0 {
+				i = quoteStart + 1
+			}
 		}
 		i--
 	}
@@ -291,78 +292,19 @@ func celParseHasArg(celContent string) (innerContent string, ok bool) {
 // celIteratorMacros are the CEL comprehension macros that bind an iteration variable.
 var celIteratorMacros = []string{"all", "exists", "exists_one", "filter", "map"}
 
-// celParseIteratorBody detects if the cursor is inside the body expression of a CEL
-// comprehension macro call (all, exists, filter, map, etc.).
-// It finds the leftmost (outermost) such macro in celContent so that callers can
-// process comprehension layers from outer to inner by calling it in a loop.
-// Returns the comprehension layer, the number of enclosing layers its range
-// closes, whether it is chained on the last of them, and the body content (the
-// expression fragment after the separating comma), or ok=false if not matched.
-// Examples:
-//
-//	"this.items.filter(addr, addr."   → ({"this.items", "addr", "filter"}, 0, false, "addr.", true)
-//	"items.all(x, x.name"             → ({"items", "x", "all"}, 0, false, "x.name", true)
-//	"x.name).all(y, y."               → ({"x.name", "y", "all"}, 1, true, "y.", true)
-//	"x.ok) && this.items.all(y, y."   → ({"this.items", "y", "all"}, 1, false, "y.", true)
-//	"this.filter("                    → ({}, 0, false, "", false)  — no comma yet
-func celParseIteratorBody(celContent string) (layer celComprehensionLayer, closes int, chained bool, bodyContent string, ok bool) {
-	// Find the leftmost occurrence of any comprehension macro pattern.
-	bestIdx := -1
-	bestMacro := ""
-	for _, macro := range celIteratorMacros {
-		pattern := "." + macro + "("
-		if idx := strings.Index(celContent, pattern); idx >= 0 {
-			if bestIdx < 0 || idx < bestIdx {
-				bestIdx = idx
-				bestMacro = macro
-			}
-		}
+// celEnclosingComprehensions returns the comprehension macro calls whose bodies
+// contain the end of celContent, outermost first, and the content of the
+// innermost body, or celContent if there are none. The range of each is the
+// receiver of its macro, so in "list.map(x, x.name).all(y, y." it is the whole
+// map call.
+func celEnclosingComprehensions(celContent string) ([]celComprehensionLayer, string) {
+	type openParen struct {
+		index, comma int
 	}
-	if bestIdx < 0 {
-		return celComprehensionLayer{}, 0, false, "", false
-	}
-	pattern := "." + bestMacro + "("
-	afterParen := celContent[bestIdx+len(pattern):]
-	beforeComma, afterComma, hasComma := strings.Cut(afterParen, ",")
-	if !hasComma {
-		return celComprehensionLayer{}, 0, false, "", false
-	}
-	candidate := strings.TrimSpace(beforeComma)
-	if candidate == "" {
-		return celComprehensionLayer{}, 0, false, "", false
-	}
-	// Iteration variable must be a plain identifier with no operators or parens.
-	for i := 0; i < len(candidate); i++ {
-		if !celIsIdentChar(candidate[i]) {
-			return celComprehensionLayer{}, 0, false, "", false
-		}
-	}
-	body := strings.TrimLeft(afterComma, " \t\r\n")
-	rangeCandidate := strings.TrimRight(celContent[:bestIdx], " \t\r\n")
-	// Unbalanced closing parens close earlier comprehensions. When trailing,
-	// this one is chained on them.
-	unmatched := celUnmatchedCloseParens(rangeCandidate)
-	for unmatched > closes && strings.HasSuffix(rangeCandidate, ")") {
-		rangeCandidate = strings.TrimRight(rangeCandidate[:len(rangeCandidate)-1], " \t\r\n")
-		closes++
-	}
-	chained = closes > 0
-	if !chained {
-		if receiver := celExtractReceiver(rangeCandidate); receiver != "" {
-			rangeCandidate = receiver
-		}
-		closes = max(unmatched, 0)
-	}
-	return celComprehensionLayer{rangeExpr: rangeCandidate, iterVar: candidate, macro: bestMacro}, closes, chained, body, true
-}
-
-// celUnmatchedCloseParens returns the closing parens in s less the opening
-// ones, ignoring string literals.
-func celUnmatchedCloseParens(s string) int {
-	var unmatched int
+	var parens []openParen
 	var quote byte
-	for i := 0; i < len(s); i++ {
-		switch c := s[i]; {
+	for i := 0; i < len(celContent); i++ {
+		switch c := celContent[i]; {
 		case quote != 0 && c == '\\':
 			i++
 		case quote != 0:
@@ -372,12 +314,39 @@ func celUnmatchedCloseParens(s string) int {
 		case c == '"' || c == '\'':
 			quote = c
 		case c == '(':
-			unmatched--
+			parens = append(parens, openParen{index: i, comma: -1})
 		case c == ')':
-			unmatched++
+			if len(parens) > 0 {
+				parens = parens[:len(parens)-1]
+			}
+		case c == ',':
+			if n := len(parens); n > 0 && parens[n-1].comma < 0 {
+				parens[n-1].comma = i
+			}
 		}
 	}
-	return unmatched
+	var layers []celComprehensionLayer
+	body := celContent
+	for _, paren := range parens {
+		beforeParen := celContent[:paren.index]
+		macroIndex := slices.IndexFunc(celIteratorMacros, func(macro string) bool {
+			return strings.HasSuffix(beforeParen, "."+macro)
+		})
+		if macroIndex < 0 || paren.comma < 0 {
+			continue
+		}
+		iterVar := strings.TrimSpace(celContent[paren.index+1 : paren.comma])
+		if iterVar == "" || celCurrentPrefix(iterVar) != iterVar {
+			continue
+		}
+		dot := len(beforeParen) - len(celIteratorMacros[macroIndex]) - 1
+		layers = append(layers, celComprehensionLayer{
+			rangeExpr: celExtractReceiver(celContent[:dot]),
+			iterVar:   iterVar,
+		})
+		body = strings.TrimLeft(celContent[paren.comma+1:], " \t\r\n")
+	}
+	return layers, body
 }
 
 // celCurrentPrefix extracts the identifier being typed at the end of celContent.
@@ -821,7 +790,6 @@ func celFormatOverloadSignature(name string, o *decls.OverloadDecl) string {
 type celComprehensionLayer struct {
 	rangeExpr string
 	iterVar   string
-	macro     string
 }
 
 // celIsListOrMap reports whether t is a CEL list or map type.
@@ -829,21 +797,74 @@ func celIsListOrMap(t *types.Type) bool {
 	return t != nil && (t.Kind() == types.ListKind || t.Kind() == types.MapKind)
 }
 
-// celIRPathType returns the type of expr, such as `this.address`, by walking
-// the IR, or nil if it is not a field path from a protovalidate variable.
-func celIRPathType(exprInfo celExpressionInfo, layers []celComprehensionLayer, expr string) *types.Type {
-	names := strings.Split(expr, ".")
-	for i, name := range names {
-		name = strings.TrimSpace(name)
-		if name == "" || celCurrentPrefix(name) != name {
-			return nil
+// celIRExprType returns the type of expr in the body of layers by walking the
+// IR, or nil if it is not a path of fields and indexes from a protovalidate or
+// iteration variable.
+func celIRExprType(exprInfo celExpressionInfo, layers []celComprehensionLayer, expr string) *types.Type {
+	return celMemberType(celIRExpr(exprInfo, layers, expr))
+}
+
+func celIRExpr(exprInfo celExpressionInfo, layers []celComprehensionLayer, expr string) (ir.Type, ir.Member) {
+	expr = strings.TrimSpace(expr)
+	root := celLeadingIdent(expr)
+	if root == "" {
+		return ir.Type{}, ir.Member{}
+	}
+	var irType ir.Type
+	var member ir.Member
+	i := len(layers) - 1
+	for i >= 0 && layers[i].iterVar != root {
+		i--
+	}
+	if i >= 0 {
+		irType, member = celIRExpr(exprInfo, layers[:i], layers[i].rangeExpr)
+		switch {
+		case member.IsMap():
+			key, _ := irType.EntryFields()
+			irType = key.Element()
+		case !member.IsRepeated():
+			return ir.Type{}, ir.Member{}
 		}
-		names[i] = name
+		member = ir.Member{}
+	} else {
+		irType, member = exprInfo.celVariable(root)
 	}
-	if slices.ContainsFunc(layers, func(layer celComprehensionLayer) bool { return layer.iterVar == names[0] }) {
-		return nil
+	for rest := strings.TrimSpace(expr[len(root):]); rest != ""; rest = strings.TrimSpace(rest) {
+		switch rest[0] {
+		case '.':
+			name := celLeadingIdent(strings.TrimSpace(rest[1:]))
+			irType, member = celIRField(irType, member, name)
+			rest = strings.TrimSpace(rest[1:])[len(name):]
+		case '[':
+			end := strings.IndexByte(rest, ']')
+			switch {
+			case end < 0:
+				return ir.Type{}, ir.Member{}
+			case member.IsMap():
+				_, value := irType.EntryFields()
+				irType = value.Element()
+			case !member.IsRepeated():
+				return ir.Type{}, ir.Member{}
+			}
+			member = ir.Member{}
+			rest = rest[end+1:]
+		default:
+			return ir.Type{}, ir.Member{}
+		}
+		if irType.IsZero() {
+			return ir.Type{}, ir.Member{}
+		}
 	}
-	return celMemberType(exprInfo.celIRPath(names[0], names[1:]))
+	return irType, member
+}
+
+// celLeadingIdent returns the identifier at the start of s.
+func celLeadingIdent(s string) string {
+	end := 0
+	for end < len(s) && celIsIdentChar(s[end]) {
+		end++
+	}
+	return s[:end]
 }
 
 // celTypeInLayers returns the type of expr in the body of layers, or nil if it

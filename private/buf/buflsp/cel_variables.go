@@ -54,16 +54,22 @@ func (e celExpressionInfo) celVariable(name string) (ir.Type, ir.Member) {
 func (e celExpressionInfo) celIRPath(root string, names []string) (ir.Type, ir.Member) {
 	irType, member := e.celVariable(root)
 	for _, name := range names {
-		if !irType.IsMessage() || member.IsRepeated() || member.IsMap() {
-			return ir.Type{}, ir.Member{}
-		}
-		member = irType.MemberByName(name)
-		if member.IsZero() {
-			return ir.Type{}, ir.Member{}
-		}
-		irType = member.Element()
+		irType, member = celIRField(irType, member, name)
 	}
 	return irType, member
+}
+
+// celIRField returns the type and member of the field name of irType, a
+// singular message, or zeros.
+func celIRField(irType ir.Type, member ir.Member, name string) (ir.Type, ir.Member) {
+	if !irType.IsMessage() || member.IsRepeated() || member.IsMap() {
+		return ir.Type{}, ir.Member{}
+	}
+	member = irType.MemberByName(name)
+	if member.IsZero() {
+		return ir.Type{}, ir.Member{}
+	}
+	return member.Element(), member
 }
 
 func (e celExpressionInfo) celDeclares(name string) bool {

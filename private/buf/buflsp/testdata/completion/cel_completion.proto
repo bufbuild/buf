@@ -313,3 +313,26 @@ message ParenStringHolder {
     expression: "this.items.all(x, x.label != ')' && x.addresses.all(a, x."
   };
 }
+
+// ParenChainHolder exercises completions in comprehensions whose range follows
+// balanced parens, closed comprehensions, or a paren in a string literal.
+message ParenChainHolder {
+  repeated Item items = 1;
+
+  option (buf.validate.message).cel = {
+    id: "paren.chain.balanced"
+    expression: "this.items.all(x, x.label != '') && (this.items).all(y, y."
+  };
+  option (buf.validate.message).cel = {
+    id: "paren.chain.closed"
+    expression: "this.items.map(x, x.addresses.map(a, a.city) + [x.label]).all(z, z."
+  };
+  option (buf.validate.message).cel = {
+    id: "paren.chain.string"
+    expression: "this.items.filter(x, x.label != '(').all(y, y."
+  };
+  option (buf.validate.message).cel = {
+    id: "paren.chain.escape"
+    expression: "this.items.filter(x, x.label != ')' && x.label != 'a\\'b').all(y, y."
+  };
+}

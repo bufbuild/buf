@@ -21,3 +21,22 @@ message Invalid {
   string first = 2;
   string second = 2;
 }
+
+// InvalidCollections is in the same invalid file, so its types are not
+// registered with CEL either.
+message InvalidCollections {
+  option (buf.validate.message).cel = {
+    id: "invalid.iter"
+    expression: "this.addresses.all(a, a."
+  };
+  option (buf.validate.message).cel = {
+    id: "invalid.list_index"
+    expression: "this.addresses[0]."
+  };
+  option (buf.validate.message).cel = {
+    id: "invalid.map_index"
+    expression: "this.locations[\"home\"]."
+  };
+  repeated InvalidAddress addresses = 1;
+  map<string, InvalidAddress> locations = 2;
+}

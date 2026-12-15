@@ -75,6 +75,10 @@ func TestCELCompletion(t *testing.T) {
 	// 290:  `    expression: "this.items.all(x, x.addresses.all(x, x."`              (ShadowedIterHolder — shadowed iteration variable)
 	// 301:  `    expression: "this.items.all(x, x.label != '') && this.items.all(y, y."` (JoinedComprehensionHolder — after a closed comprehension)
 	// 312:  `    expression: "this.items.all(x, x.label != ')' && x.addresses.all(a, x."` (ParenStringHolder — paren in a string literal)
+	// 323:  `    expression: "this.items.all(x, x.label != '') && (this.items).all(y, y."` (ParenChainHolder — range in balanced parens)
+	// 327:  `    expression: "this.items.map(x, x.addresses.map(a, a.city) + [x.label]).all(z, z."` (ParenChainHolder — chain after a closed comprehension)
+	// 331:  `    expression: "this.items.filter(x, x.label != '(').all(y, y."`        (ParenChainHolder — chain after a paren in a string literal)
+	// 335:  `    expression: "this.items.filter(x, x.label != ')' && x.label != 'a\\'b').all(y, y."` (ParenChainHolder — chain after an escaped quote)
 	//
 	// cel_completion_extend.proto (0-indexed lines):
 	//  15:  `      expression: "this."`                                             (predefined; this is the string field value)
@@ -582,6 +586,38 @@ func TestCELCompletion(t *testing.T) {
 			expectedNotContains: []string{"startsWith"},
 		},
 		{
+			// The balanced parens around the range are part of it.
+			name:                "paren_chain_balanced_range",
+			line:                323,
+			character:           75,
+			expectedContains:    []string{"label", "addresses"},
+			expectedNotContains: []string{"startsWith"},
+		},
+		{
+			// The inner map() closes before the chain, so `z` is a list of strings.
+			name:                "paren_chain_closed_inner",
+			line:                327,
+			character:           84,
+			expectedContains:    []string{"join", "size"},
+			expectedNotContains: []string{"label", "city"},
+		},
+		{
+			// A `(` in a string literal does not open a call.
+			name:                "paren_chain_string",
+			line:                331,
+			character:           63,
+			expectedContains:    []string{"label", "addresses"},
+			expectedNotContains: []string{"startsWith"},
+		},
+		{
+			// An escaped quote does not end its string literal.
+			name:                "paren_chain_escaped_quote",
+			line:                335,
+			character:           85,
+			expectedContains:    []string{"label", "addresses"},
+			expectedNotContains: []string{"startsWith"},
+		},
+		{
 			name:                "predefined_this_dot",
 			extend:              true,
 			line:                15,
@@ -696,6 +732,14 @@ func TestCELCompletion(t *testing.T) {
 			character:        22, // closing `"` after `this.`
 			expectedContains: []string{"size", "all", "exists", "exists_one", "filter", "map"},
 		},
+		{
+			// FieldMask comes from an indirect import, through validate.proto.
+			name:             "predefined_field_mask_this_dot",
+			extend:           true,
+			line:             123,
+			character:        22, // closing `"` after `this.`
+			expectedContains: []string{"paths"},
+		},
 	}
 
 	for _, tt := range tests {
@@ -796,19 +840,34 @@ func TestCELCompletionInvalidFile(t *testing.T) {
 	require.NoError(t, err)
 	clientJSONConn, testURI := setupLSPServer(t, testProtoPath)
 
-	var completionList *protocol.CompletionList
-	_, err = clientJSONConn.Call(ctx, protocol.MethodTextDocumentCompletion, protocol.CompletionParams{
-		TextDocumentPositionParams: protocol.TextDocumentPositionParams{
-			TextDocument: protocol.TextDocumentIdentifier{URI: testURI},
-			Position:     protocol.Position{Line: 17, Character: 30}, // closing `"` after `this.address.`
-		},
-	}, &completionList)
-	require.NoError(t, err)
-	require.NotNil(t, completionList)
-	labels := make([]string, 0, len(completionList.Items))
-	for _, item := range completionList.Items {
-		labels = append(labels, item.Label)
+	tests := []struct {
+		name      string
+		line      uint32
+		character uint32
+	}{
+		{name: "field_path", line: 17, character: 30},
+		{name: "iter_var", line: 29, character: 41},
+		{name: "list_index", line: 33, character: 35},
+		{name: "map_index", line: 37, character: 42},
 	}
-	assert.Contains(t, labels, "city")
-	assert.Contains(t, labels, "country")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var completionList *protocol.CompletionList
+			_, err := clientJSONConn.Call(ctx, protocol.MethodTextDocumentCompletion, protocol.CompletionParams{
+				TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+					TextDocument: protocol.TextDocumentIdentifier{URI: testURI},
+					Position:     protocol.Position{Line: tt.line, Character: tt.character},
+				},
+			}, &completionList)
+			require.NoError(t, err)
+			require.NotNil(t, completionList)
+			labels := make([]string, 0, len(completionList.Items))
+			for _, item := range completionList.Items {
+				labels = append(labels, item.Label)
+			}
+			assert.Contains(t, labels, "city")
+			assert.Contains(t, labels, "country")
+		})
+	}
 }
