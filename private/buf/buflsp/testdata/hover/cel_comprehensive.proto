@@ -470,3 +470,21 @@ message CELUncheckedTest {
     expression: "size(missing) > 0"
   }];
 }
+
+// Fields selected from a comprehension variable or an index resolve to their
+// proto fields.
+message CELElementFieldTest {
+  repeated Address addresses = 1 [(buf.validate.field).cel = {
+    id: "element_field.addresses"
+    expression: "this.all(address, address.city != '') && this[0].city != ''"
+  }];
+}
+
+// A field selected in an expression that does not type-check resolves to its
+// proto field through the IR.
+message CELUncheckedFieldTest {
+  Address address = 1 [(buf.validate.field).cel = {
+    id: "unchecked_field.address"
+    expression: "this.city == 1"
+  }];
+}

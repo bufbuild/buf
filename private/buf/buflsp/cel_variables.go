@@ -18,10 +18,10 @@ import (
 	"log/slog"
 	"slices"
 
-	"buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	"buf.build/go/standard/xlog/xslog"
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/types"
+	"github.com/bufbuild/buf/private/bufpkg/bufprotovalidate"
 	"github.com/bufbuild/buf/private/gen/data/datawkt"
 	"github.com/bufbuild/buf/private/pkg/protoencoding"
 	"github.com/bufbuild/protocompile/experimental/fdp"
@@ -30,7 +30,6 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/descriptorpb"
-	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
 
 var celVariableNames = []string{"this", "rule", "rules"}
@@ -51,6 +50,28 @@ func (e celExpressionInfo) celVariable(name string) (ir.Type, ir.Member) {
 	return ir.Type{}, ir.Member{}
 }
 
+// celIRPath walks the field path names from the variable root through the IR.
+func (e celExpressionInfo) celIRPath(root string, names []string) (ir.Type, ir.Member) {
+	irType, member := e.celVariable(root)
+	for _, name := range names {
+		irType, member = celIRField(irType, member, name)
+	}
+	return irType, member
+}
+
+// celIRField returns the type and member of the field name of irType, a
+// singular message, or zeros.
+func celIRField(irType ir.Type, member ir.Member, name string) (ir.Type, ir.Member) {
+	if !irType.IsMessage() || member.IsRepeated() || member.IsMap() {
+		return ir.Type{}, ir.Member{}
+	}
+	member = irType.MemberByName(name)
+	if member.IsZero() {
+		return ir.Type{}, ir.Member{}
+	}
+	return member.Element(), member
+}
+
 func (e celExpressionInfo) celDeclares(name string) bool {
 	switch name {
 	case "rule", "rules":
@@ -59,21 +80,12 @@ func (e celExpressionInfo) celDeclares(name string) bool {
 	return true
 }
 
-func (e celExpressionInfo) celVariableIRTypes() map[string]ir.Type {
-	vars := map[string]ir.Type{}
-	for _, name := range celVariableNames {
-		if irType, _ := e.celVariable(name); !irType.IsZero() {
-			vars[name] = irType
-		}
-	}
-	return vars
-}
-
 func (e celExpressionInfo) celEnv(file *file, base *cel.Env) *cel.Env {
 	base = file.celEnv(base)
 	var options []cel.EnvOption
 	if e.predefined {
-		if thisType := celStandardRulesTypes[e.irMember.Container().FullName()]; thisType != nil {
+		rulesName := protoreflect.FullName(e.irMember.Container().FullName())
+		if thisType := bufprotovalidate.StandardRulesCELType(rulesName); thisType != nil {
 			options = append(options, cel.Variable("this", thisType))
 		}
 	}
@@ -104,31 +116,6 @@ func celMemberType(irType ir.Type, member ir.Member) *types.Type {
 	default:
 		return celProtoTypeToExprType(irType)
 	}
-}
-
-var celStandardRulesTypes = map[ir.FullName]*types.Type{
-	celMessageName(&validate.AnyRules{}):       types.AnyType,
-	celMessageName(&validate.BoolRules{}):      types.BoolType,
-	celMessageName(&validate.BytesRules{}):     types.BytesType,
-	celMessageName(&validate.StringRules{}):    types.StringType,
-	celMessageName(&validate.Int32Rules{}):     types.IntType,
-	celMessageName(&validate.Int64Rules{}):     types.IntType,
-	celMessageName(&validate.SInt32Rules{}):    types.IntType,
-	celMessageName(&validate.SInt64Rules{}):    types.IntType,
-	celMessageName(&validate.SFixed32Rules{}):  types.IntType,
-	celMessageName(&validate.SFixed64Rules{}):  types.IntType,
-	celMessageName(&validate.EnumRules{}):      types.IntType,
-	celMessageName(&validate.UInt32Rules{}):    types.UintType,
-	celMessageName(&validate.UInt64Rules{}):    types.UintType,
-	celMessageName(&validate.Fixed32Rules{}):   types.UintType,
-	celMessageName(&validate.Fixed64Rules{}):   types.UintType,
-	celMessageName(&validate.FloatRules{}):     types.DoubleType,
-	celMessageName(&validate.DoubleRules{}):    types.DoubleType,
-	celMessageName(&validate.MapRules{}):       types.NewMapType(types.DynType, types.DynType),
-	celMessageName(&validate.RepeatedRules{}):  types.NewListType(types.DynType),
-	celMessageName(&validate.DurationRules{}):  types.DurationType,
-	celMessageName(&validate.TimestampRules{}): types.TimestampType,
-	celMessageName(&validate.FieldMaskRules{}): types.NewObjectType(string(celMessageName(&fieldmaskpb.FieldMask{}))),
 }
 
 func (f *file) celEnv(base *cel.Env) *cel.Env {

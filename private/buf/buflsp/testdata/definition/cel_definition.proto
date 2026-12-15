@@ -46,3 +46,17 @@ message TestOneofMessage {
     int32 id_num = 2;
   }
 }
+
+// TestAddress is the element of TestElementField.addresses.
+message TestAddress {
+  string city = 1;
+}
+
+// TestElementField selects fields of a comprehension variable and of an
+// indexed element, which resolve to the fields of TestAddress.
+message TestElementField {
+  repeated TestAddress addresses = 1 [(buf.validate.field).cel = {
+    id: "test_element_field.addresses"
+    expression: "this.all(address, address.city != '') && this[0].city != ''"
+  }];
+}

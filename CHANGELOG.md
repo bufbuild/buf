@@ -2,7 +2,10 @@
 
 ## [Unreleased]
 
-- No changes yet.
+- Fix LSP hover and go-to-definition for fields of CEL comprehension variables and indexed
+  elements, such as `city` in `this.all(address, address.city != '')` and `this[0].city`.
+- Fix LSP completion of CEL comprehension variables over a map's keys or a `map()` result, and
+  of the proto fields `seconds` and `nanos` on a CEL timestamp, which it offered.
 
 ## [v1.76.0] - 2026-12-03
 

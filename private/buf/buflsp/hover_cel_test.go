@@ -834,6 +834,29 @@ func TestCELHover(t *testing.T) {
 			expected:   "**Field**: `min_len`\n\n**Type**: `uint`\n\n**Proto Field**: `buf.validate.StringRules.min_len`\n\n**Field Number**: 2\n\n**Proto Type**: `uint64`\n\nencoded (hex): `10` (1 byte)",
 		},
 		{
+			// A field of a comprehension variable resolves to its proto field.
+			name:     "field: city of comprehension variable",
+			line:     478,
+			char:     43,
+			expected: "**Field**: `city`\n\n**Type**: `string`\n\n**Proto Field**: `test.cel.v1.Address.city`\n\n**Field Number**: 1\n\n**Proto Type**: `string`\n\nencoded (hex): `0A` (1 byte)",
+		},
+		{
+			// A field of an indexed element resolves to its proto field.
+			name:     "field: city of indexed element",
+			line:     478,
+			char:     66,
+			expected: "**Field**: `city`\n\n**Type**: `string`\n\n**Proto Field**: `test.cel.v1.Address.city`\n\n**Field Number**: 1\n\n**Proto Type**: `string`\n\nencoded (hex): `0A` (1 byte)",
+		},
+		{
+			// A field in an expression that does not type-check resolves to its
+			// proto field through the IR.
+			name:     "field: city unchecked",
+			line:     487,
+			char:     22,
+			expected: "**Field**: `city`\n\n**Proto Field**: `test.cel.v1.Address.city`\n\n**Field Number**: 1\n\n**Proto Type**: `string`\n\nencoded (hex): `0A` (1 byte)",
+		},
+		{
+			// An expression that does not type-check lists every overload.
 			name:     "function: size unchecked",
 			line:     469,
 			char:     17,
@@ -850,7 +873,7 @@ func TestCELHover(t *testing.T) {
 			predefined: true,
 			line:       25,
 			char:       39,
-			expected:   "**Field**: `prefix`\n\n**Type**: `string`",
+			expected:   "**Field**: `prefix`\n\n**Type**: `string`\n\n**Proto Field**: `test.cel.v1.Word.prefix`\n\n**Field Number**: 1\n\n**Proto Type**: `string`\n\nencoded (hex): `0A` (1 byte)",
 		},
 		{
 			name:       "predefined: undeclared rule",

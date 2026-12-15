@@ -54,10 +54,6 @@ const (
 	celLegacyConstraintExpression     ir.FullName = "buf.validate.Constraint.expression"
 )
 
-func celMessageName(message proto.Message) ir.FullName {
-	return ir.FullName(message.ProtoReflect().Descriptor().FullName())
-}
-
 func celValidateFieldName(message proto.Message, name protoreflect.Name) ir.FullName {
 	descriptor := message.ProtoReflect().Descriptor()
 	field := descriptor.Fields().ByName(name)
