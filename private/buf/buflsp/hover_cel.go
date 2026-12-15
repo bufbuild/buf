@@ -28,7 +28,6 @@ import (
 	"cel.dev/cel-go/common/overloads"
 	"cel.dev/cel-go/common/types"
 	"github.com/bufbuild/protocompile/experimental/ir"
-	"github.com/bufbuild/protocompile/experimental/seq"
 	"go.lsp.dev/protocol"
 )
 
@@ -81,7 +80,7 @@ func getCELHover(
 
 			// Find the token at the cursor position using proper AST walking.
 			// Pass both ASTs: astForTypeInfo (for type info) and parsedAST (for macro info).
-			hoverInfo := findCELTokenAtOffset(astForTypeInfo, parsedAST, celOffset, exprInfo, typeMap)
+			hoverInfo := findCELTokenAtOffset(astForTypeInfo, parsedAST, celOffset, exprInfo, typeMap, file)
 			if hoverInfo == nil {
 				continue
 			}
@@ -123,6 +122,7 @@ type celHoverInfo struct {
 	end         int         // byte offset in CEL expression
 	celType     *types.Type // from type checker
 	protoMember ir.Member   // resolved proto field
+	operandType *types.Type // for a field selection, the checked type of the expression it is selected from
 	exprID      int64
 	overloadIDs []string
 }
@@ -150,9 +150,11 @@ const (
 //   - offset: The byte offset within the CEL expression string.
 //   - exprInfo: Context about the CEL expression being analyzed.
 //   - typeMap: Type information from the type checker (nil if only parsed AST available).
+//   - file: The file the expression is in, whose symbols resolve the proto field of a
+//     field selection.
 //
 // Returns hover information for the token at the offset, or nil if not found.
-func findCELTokenAtOffset(astForTypeInfo *cel.Ast, parsedAst *cel.Ast, offset int, exprInfo celExpressionInfo, typeMap map[int64]*types.Type) *celHoverInfo {
+func findCELTokenAtOffset(astForTypeInfo *cel.Ast, parsedAst *cel.Ast, offset int, exprInfo celExpressionInfo, typeMap map[int64]*types.Type, file *file) *celHoverInfo {
 	// Get expression and source info from the native AST directly
 	nativeAST := astForTypeInfo.NativeRep()
 	sourceInfo := nativeAST.SourceInfo()
@@ -162,6 +164,9 @@ func findCELTokenAtOffset(astForTypeInfo *cel.Ast, parsedAst *cel.Ast, offset in
 	// Track comprehension variables for proper scoping
 	compVars := make(map[string]bool)
 	result := walkCELExprForHover(expr, sourceInfo, offset, exprInfo.expression, compVars, exprInfo, typeMap)
+	if result != nil && result.kind == celHoverField && result.operandType != nil {
+		result.protoMember = celMessageIRType(file, result.operandType).MemberByName(result.text)
+	}
 
 	// If we didn't find anything in the main AST, check macro calls in the parsed AST
 	// Macros are expanded in the main AST, but parsedAst.MacroCalls preserves the original macro syntax
@@ -328,8 +333,13 @@ func walkCELExprForHover(
 							hoverInfo.celType = celType
 						}
 					}
-					// Try to resolve proto field
-					hoverInfo.protoMember = resolveCELFieldAccess(sel, exprInfo, compVars)
+					hoverInfo.operandType = typeMap[sel.Operand().ID()]
+					// Unchecked expression: fall back to the IR.
+					if hoverInfo.operandType == nil {
+						if root, names, ok := celSelectPath(sel); ok && !compVars[root] {
+							_, hoverInfo.protoMember = exprInfo.celIRPath(root, names)
+						}
+					}
 					bestMatch = hoverInfo
 				}
 			}
@@ -686,70 +696,21 @@ func celProtovalidateLink(anchor string) string {
 	return "[Protovalidate CEL Extensions](https://protovalidate.com/reference/cel_extensions/#" + anchor + ")"
 }
 
-// resolveCELFieldAccess resolves a CEL SelectExpr to a proto field/member.
-// Handles expressions like `this.fieldName` or `this.address.city`.
-func resolveCELFieldAccess(sel ast.SelectExpr, exprInfo celExpressionInfo, compVars map[string]bool) ir.Member {
-	if sel == nil {
-		return ir.Member{}
+// celSelectPath splits a selection chain such as `this.address.city` into its
+// root identifier and field names.
+func celSelectPath(sel ast.SelectExpr) (string, []string, bool) {
+	names := []string{sel.FieldName()}
+	operand := sel.Operand()
+	for operand != nil && operand.Kind() == ast.SelectKind {
+		sel = operand.AsSelect()
+		names = append(names, sel.FieldName())
+		operand = sel.Operand()
 	}
-
-	var currentType ir.Type
-
-	// Build the field path by walking up the select chain
-	var fieldPath []string
-
-	// Walk the select chain to build the field path
-	currentSel := sel
-	for {
-		fieldPath = append([]string{currentSel.FieldName()}, fieldPath...)
-
-		// Check if the operand is another select expression
-		operand := currentSel.Operand()
-		if operand == nil || operand.Kind() == ast.UnspecifiedExprKind {
-			break
-		}
-		if operand.Kind() == ast.SelectKind {
-			currentSel = operand.AsSelect()
-			continue
-		}
-		if operand.Kind() != ast.IdentKind || compVars[operand.AsIdent()] {
-			return ir.Member{}
-		}
-		currentType, _ = exprInfo.celVariable(operand.AsIdent())
-		break
+	if operand == nil || operand.Kind() != ast.IdentKind {
+		return "", nil, false
 	}
-
-	// Now resolve the field path through the type hierarchy
-	for _, fieldName := range fieldPath {
-		if !currentType.IsMessage() || currentType.IsZero() {
-			// Can't navigate further
-			return ir.Member{}
-		}
-
-		// Find the field with this name in the current message
-		var found bool
-		var foundMember ir.Member
-		for member := range seq.Values(currentType.Members()) {
-			if member.Name() == fieldName {
-				foundMember = member
-				currentType = member.Element()
-				found = true
-				break
-			}
-		}
-
-		if !found {
-			// Field not found
-			return ir.Member{}
-		}
-
-		// If this is the last segment, return the member
-		if fieldName == fieldPath[len(fieldPath)-1] {
-			return foundMember
-		}
-	}
-
-	return ir.Member{}
+	slices.Reverse(names)
+	return operand.AsIdent(), names, true
 }
 
 // getProtoFieldDocumentation returns documentation for a proto field/member.

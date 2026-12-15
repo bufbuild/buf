@@ -21,6 +21,7 @@ import (
 	celpv "buf.build/go/protovalidate/cel"
 	"cel.dev/cel-go/cel"
 	"github.com/bufbuild/buf/private/bufpkg/bufprotosource"
+	"github.com/bufbuild/buf/private/bufpkg/bufprotovalidate"
 	"github.com/bufbuild/buf/private/pkg/syserror"
 )
 
@@ -76,7 +77,7 @@ func (c *Checker) checkPredefinedRuleExtension(
 	//
 	ruleType := celpv.ProtoFieldToType(extensionDescriptor, false, false)
 	// To check for the type of "this", we check the descriptor for the rule type we are extending.
-	thisType := celTypeForStandardRuleMessageDescriptor(extendedStandardRuleDescriptor)
+	thisType := bufprotovalidate.StandardRulesCELType(extendedStandardRuleDescriptor.FullName())
 	if thisType == nil {
 		return syserror.Newf("extension for unexpected rule type %q found", extendedStandardRuleDescriptor.FullName())
 	}

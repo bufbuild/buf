@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package test.celcompletion.v1;
+
+import "buf/validate/validate.proto";
+
+// InvalidAddress is used for testing message-field completions.
+message InvalidAddress {
+  string city = 1;
+  string country = 2;
+}
+
+// Invalid has two fields with the same number, as in a file being edited,
+// which keeps the file's types from being registered with CEL.
+message Invalid {
+  option (buf.validate.message).cel = {
+    id: "invalid"
+    expression: "this.address."
+  };
+  InvalidAddress address = 1;
+  string first = 2;
+  string second = 2;
+}
+
+// InvalidCollections is in the same invalid file, so its types are not
+// registered with CEL either.
+message InvalidCollections {
+  option (buf.validate.message).cel = {
+    id: "invalid.iter"
+    expression: "this.addresses.all(a, a."
+  };
+  option (buf.validate.message).cel = {
+    id: "invalid.list_index"
+    expression: "this.addresses[0]."
+  };
+  option (buf.validate.message).cel = {
+    id: "invalid.map_index"
+    expression: "this.locations[\"home\"]."
+  };
+  option (buf.validate.message).cel = {
+    id: "invalid.nested_index"
+    expression: "this.locations[this.keys[0]]."
+  };
+  repeated InvalidAddress addresses = 1;
+  map<string, InvalidAddress> locations = 2;
+  repeated string keys = 3;
+}

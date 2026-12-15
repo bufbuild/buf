@@ -64,7 +64,7 @@ func getCELDefinition(
 			}
 
 			// Find the token at the cursor position.
-			hoverInfo := findCELTokenAtOffset(astForTypeInfo, parsedAST, celOffset, exprInfo, typeMap)
+			hoverInfo := findCELTokenAtOffset(astForTypeInfo, parsedAST, celOffset, exprInfo, typeMap, file)
 			if hoverInfo == nil {
 				continue
 			}

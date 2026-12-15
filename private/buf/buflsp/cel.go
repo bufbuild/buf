@@ -22,6 +22,8 @@ import (
 
 	celast "cel.dev/cel-go/common/ast"
 	"cel.dev/cel-go/common/operators"
+	"cel.dev/cel-go/common/types"
+	"github.com/bufbuild/protocompile/experimental/ir"
 	"github.com/bufbuild/protocompile/experimental/seq"
 	"github.com/bufbuild/protocompile/experimental/source"
 	"github.com/bufbuild/protocompile/experimental/token"
@@ -32,15 +34,6 @@ import (
 // rule; there is no public API for this in cel-go.
 func celIsIdentChar(c byte) bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
-}
-
-func celRootIdent(expr string) string {
-	expr = strings.TrimSpace(expr)
-	end := 0
-	for end < len(expr) && celIsIdentChar(expr[end]) {
-		end++
-	}
-	return expr[:end]
 }
 
 func isCELKeyword(name string) bool {
@@ -268,4 +261,24 @@ func findStandaloneFunctionName(celByteOffset int, funcName string, exprString s
 		return start, end, true
 	}
 	return -1, -1, false
+}
+
+// celMessageIRType returns the IR message for the CEL type t, or zero.
+func celMessageIRType(file *file, t *types.Type) ir.Type {
+	if t == nil || t.Kind() != types.StructKind || file.ir == nil {
+		return ir.Type{}
+	}
+	name := ir.FullName(t.TypeName())
+	symbol := file.ir.FindSymbol(name)
+	// The checker also knows the types of indirect imports.
+	for imp := range seq.Values(file.ir.TransitiveImports()) {
+		if !symbol.IsZero() {
+			break
+		}
+		symbol = imp.FindSymbol(name)
+	}
+	if symbol.IsZero() || symbol.Kind() != ir.SymbolKindMessage {
+		return ir.Type{}
+	}
+	return symbol.AsType()
 }
