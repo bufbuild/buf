@@ -31,6 +31,7 @@ import (
 	"github.com/bufbuild/protocompile/experimental/token"
 	"github.com/bufbuild/protocompile/experimental/token/keyword"
 	"go.lsp.dev/protocol"
+	"go.lsp.dev/uri"
 )
 
 // importInfo represents an import statement to be included in the organized imports.
@@ -46,9 +47,8 @@ func (s *server) getOrganizeImportsCodeAction(ctx context.Context, file *file) *
 		return nil
 	}
 
-	// Find all unresolved type references and unused imports from the IR diagnostics
+	// Find all unresolved type references from the IR diagnostics
 	unresolvedRefs := make(map[ir.FullName]bool)
-	unusedImports := make(map[string]bool)
 
 	for _, diag := range file.irReport.Diagnostics {
 		if diag.Primary().Path() != file.file.Path() {
@@ -63,17 +63,6 @@ func (s *server) getOrganizeImportsCodeAction(ctx context.Context, file *file) *
 				// The text may have a leading dot for absolute paths, remove it
 				typeName := strings.TrimPrefix(missingType, ".")
 				unresolvedRefs[ir.FullName(typeName)] = true
-			}
-		}
-
-		// Process UnusedImport diagnostics (imports to remove)
-		if diag.Tag() == rtags.UnusedImport {
-			// The diagnostic text contains the import path
-			unusedImportPath := diag.Primary().Text()
-			if unusedImportPath != "" {
-				// Remove quotes if present
-				unusedImportPath = strings.Trim(unusedImportPath, "\"")
-				unusedImports[unusedImportPath] = true
 			}
 		}
 	}
@@ -95,10 +84,11 @@ func (s *server) getOrganizeImportsCodeAction(ctx context.Context, file *file) *
 		}
 	}
 
-	// Build a map of resolved imports from the IR (these exist and were successfully parsed)
-	resolvedImports := make(map[string]bool)
+	// Map each resolved import (one that exists and was successfully parsed) to
+	// whether any of its symbols are used. Unresolved imports are absent.
+	importUsed := make(map[string]bool)
 	for currentFileImport := range seq.Values(file.ir.Imports()) {
-		resolvedImports[currentFileImport.Path()] = true
+		importUsed[currentFileImport.Path()] = currentFileImport.Used
 	}
 
 	var (
@@ -120,11 +110,8 @@ func (s *server) getOrganizeImportsCodeAction(ctx context.Context, file *file) *
 			NewText: "", // delete
 		})
 
-		if unusedImports[importPath] {
-			dirty = true
-			continue
-		}
-		if !resolvedImports[importPath] {
+		// Drop imports that are unresolved or unused.
+		if used, resolved := importUsed[importPath]; !resolved || !used {
 			dirty = true
 			continue
 		}
@@ -234,9 +221,9 @@ func (s *server) getOrganizeImportsCodeAction(ctx context.Context, file *file) *
 	}
 	return &protocol.CodeAction{
 		Title: "Organize imports",
-		Kind:  protocol.SourceOrganizeImports,
+		Kind:  new(protocol.CodeActionKindSourceOrganizeImports),
 		Edit: &protocol.WorkspaceEdit{
-			Changes: map[protocol.DocumentURI][]protocol.TextEdit{
+			Changes: map[uri.URI][]protocol.TextEdit{
 				file.uri: edits,
 			},
 		},
@@ -245,6 +232,10 @@ func (s *server) getOrganizeImportsCodeAction(ctx context.Context, file *file) *
 
 // symbolInFiles searches through the files exported types.
 func symbolInFile(fullName ir.FullName, file *file) bool {
+	// Files whose IR could not be built have no symbols to search.
+	if file.ir == nil {
+		return false
+	}
 	for _, typ := range seq.All(file.ir.AllTypes()) {
 		if typ.FullName() == fullName {
 			return true

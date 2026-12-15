@@ -20,7 +20,6 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -200,12 +199,12 @@ func TestCodeAction_LintIgnore(t *testing.T) {
 
 				// Wait for lint diagnostics if we expect actions
 				if !tt.expectNoAction && len(tt.expectedRuleIDs) > 0 {
-					diagnostics := capture.wait(t, testURI, 10*time.Second, func(p *protocol.PublishDiagnosticsParams) bool {
+					diagnostics := capture.wait(t, testURI, func(p *protocol.PublishDiagnosticsParams) bool {
 						count := 0
 						for _, d := range p.Diagnostics {
-							if d.Source == "buf lint" {
-								if code, ok := d.Code.(string); ok {
-									if slices.Contains(tt.expectedRuleIDs, code) {
+							if source, _ := d.Source.Get(); source == "buf lint" {
+								if code, ok := d.Code.(protocol.String); ok {
+									if slices.Contains(tt.expectedRuleIDs, string(code)) {
 										count++
 									}
 								}
@@ -215,6 +214,8 @@ func TestCodeAction_LintIgnore(t *testing.T) {
 					})
 					require.NotNil(t, diagnostics, "expected lint diagnostics to be published")
 				}
+				// Wait for the checks so code actions see all lint diagnostics.
+				synctest.Wait()
 
 				// Request code actions at the specified position
 				var codeActions []protocol.CodeAction
@@ -228,7 +229,7 @@ func TestCodeAction_LintIgnore(t *testing.T) {
 					},
 					Context: protocol.CodeActionContext{
 						Only: []protocol.CodeActionKind{
-							protocol.QuickFix,
+							protocol.CodeActionKindQuickFix,
 						},
 					},
 				}, &codeActions)
@@ -237,7 +238,7 @@ func TestCodeAction_LintIgnore(t *testing.T) {
 				// Filter to lint ignore actions only
 				var lintIgnoreActions []protocol.CodeAction
 				for _, action := range codeActions {
-					if action.Kind == protocol.QuickFix && strings.Contains(action.Title, "buf:lint:ignore") {
+					if action.Kind != nil && *action.Kind == protocol.CodeActionKindQuickFix && strings.Contains(action.Title, "buf:lint:ignore") {
 						lintIgnoreActions = append(lintIgnoreActions, action)
 					}
 				}
@@ -262,11 +263,11 @@ func TestCodeAction_LintIgnore(t *testing.T) {
 						}
 					}
 					require.NotNil(t, foundAction, "expected to find action for rule %s", ruleID)
-					assert.Equal(t, protocol.QuickFix, foundAction.Kind)
+					assert.Equal(t, new(protocol.CodeActionKindQuickFix), foundAction.Kind)
 
 					// Check IsPreferred flag
 					if tt.expectIsPreferred {
-						assert.True(t, foundAction.IsPreferred, "expected action to be marked as preferred")
+						assert.True(t, foundAction.IsPreferred != nil && *foundAction.IsPreferred, "expected action to be marked as preferred")
 					}
 				}
 

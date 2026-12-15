@@ -23,7 +23,6 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	"buf.build/go/app"
 	"buf.build/go/app/appext"
@@ -65,7 +64,7 @@ func setupLSPServerForBufYAML(
 	bufYAMLPath string,
 	mkp bufmodule.ModuleKeyProvider,
 	cvp buflsp.CuratedPluginVersionProvider,
-) (jsonrpc2.Conn, protocol.URI, *diagnosticsCapture) {
+) (jsonrpc2.Conn, uri.URI, *diagnosticsCapture) {
 	t.Helper()
 
 	ctx := t.Context()
@@ -149,9 +148,7 @@ func setupLSPServerForBufYAML(
 
 	capture := newDiagnosticsCapture()
 
-	clientStream := jsonrpc2.NewStream(clientConn)
-	clientJSONConn := jsonrpc2.NewConn(clientStream)
-	clientJSONConn.Go(ctx, jsonrpc2.AsyncHandler(capture.handle))
+	clientJSONConn := newClientConn(ctx, capture, clientConn)
 	t.Cleanup(func() {
 		require.NoError(t, clientJSONConn.Close())
 	})
@@ -161,7 +158,7 @@ func setupLSPServerForBufYAML(
 
 	var initResult protocol.InitializeResult
 	_, err = clientJSONConn.Call(ctx, protocol.MethodInitialize, &protocol.InitializeParams{
-		RootURI: uri.New(workspaceDir),
+		RootURI: new(uri.File(workspaceDir)),
 		Capabilities: protocol.ClientCapabilities{
 			TextDocument: &protocol.TextDocumentClientCapabilities{},
 		},
@@ -295,7 +292,7 @@ func TestBufYAMLCheckUpdates(t *testing.T) {
 				require.Len(t, diags.Diagnostics, 1, "expected exactly 1 diagnostic for the outdated dep")
 				d := diags.Diagnostics[0]
 				assert.Equal(t, protocol.DiagnosticSeverityInformation, d.Severity)
-				assert.Equal(t, "buf-lsp", d.Source)
+				assert.Equal(t, protocol.NewOptional("buf-lsp"), d.Source)
 				assert.Contains(t, d.Message, "buf.build/bufbuild/protovalidate")
 				assert.Contains(t, d.Message, "00000000000000000000000000000011")
 				// Diagnostic should be on the protovalidate dep line (line 2, 0-indexed).
@@ -314,7 +311,7 @@ func TestBufYAMLCheckUpdates(t *testing.T) {
 				assert.Len(t, diags.Diagnostics, 2, "expected 2 diagnostics when both deps are outdated")
 				for _, d := range diags.Diagnostics {
 					assert.Equal(t, protocol.DiagnosticSeverityInformation, d.Severity)
-					assert.Equal(t, "buf-lsp", d.Source)
+					assert.Equal(t, protocol.NewOptional("buf-lsp"), d.Source)
 					assert.Contains(t, d.Message, "can be updated to")
 				}
 			},
@@ -337,28 +334,28 @@ func TestBufYAMLCheckUpdates(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			var keys []bufmodule.ModuleKey
-			for mod, uuidStr := range tc.latestCommits {
-				keys = append(keys, mustNewModuleKey(t, mod, uuidStr))
-			}
-			mkp, err := bufmodule.NewStaticModuleKeyProvider(keys)
-			require.NoError(t, err)
-
-			absPath, err := filepath.Abs(tc.fixture)
-			require.NoError(t, err)
-
 			synctest.Test(t, func(t *testing.T) {
+				var keys []bufmodule.ModuleKey
+				for mod, uuidStr := range tc.latestCommits {
+					keys = append(keys, mustNewModuleKey(t, mod, uuidStr))
+				}
+				mkp, err := bufmodule.NewStaticModuleKeyProvider(keys)
+				require.NoError(t, err)
+
+				absPath, err := filepath.Abs(tc.fixture)
+				require.NoError(t, err)
+
 				clientJSONConn, bufYAMLURI, capture := setupLSPServerForBufYAML(t, absPath, mkp, nil)
 				ctx := t.Context()
 
 				var result any
-				_, err := clientJSONConn.Call(ctx, protocol.MethodWorkspaceExecuteCommand, &protocol.ExecuteCommandParams{
+				_, err = clientJSONConn.Call(ctx, protocol.MethodWorkspaceExecuteCommand, &protocol.ExecuteCommandParams{
 					Command:   "buf.dep.checkUpdates",
-					Arguments: []any{string(bufYAMLURI)},
+					Arguments: []protocol.LSPAny{newStringLSPAny(t, string(bufYAMLURI))},
 				}, &result)
 				require.NoError(t, err)
 
-				diags := capture.wait(t, bufYAMLURI, 5*time.Second, tc.waitPred)
+				diags := capture.wait(t, bufYAMLURI, tc.waitPred)
 				require.NotNil(t, diags)
 				tc.check(t, diags)
 			})
@@ -371,17 +368,17 @@ func TestBufYAMLCheckUpdates(t *testing.T) {
 func TestBufYAMLDiagnostics_ClearedOnClose(t *testing.T) {
 	t.Parallel()
 
-	// Both deps outdated so we get diagnostics after the check.
-	mkp, err := bufmodule.NewStaticModuleKeyProvider([]bufmodule.ModuleKey{
-		mustNewModuleKey(t, "buf.build/bufbuild/protovalidate", "00000000-0000-0000-0000-000000000011"),
-		mustNewModuleKey(t, "buf.build/googleapis/googleapis", "00000000-0000-0000-0000-000000000022"),
-	})
-	require.NoError(t, err)
-
-	absPath, err := filepath.Abs("testdata/buf_yaml/with_deps/buf.yaml")
-	require.NoError(t, err)
-
 	synctest.Test(t, func(t *testing.T) {
+		// Both deps outdated so we get diagnostics after the check.
+		mkp, err := bufmodule.NewStaticModuleKeyProvider([]bufmodule.ModuleKey{
+			mustNewModuleKey(t, "buf.build/bufbuild/protovalidate", "00000000-0000-0000-0000-000000000011"),
+			mustNewModuleKey(t, "buf.build/googleapis/googleapis", "00000000-0000-0000-0000-000000000022"),
+		})
+		require.NoError(t, err)
+
+		absPath, err := filepath.Abs("testdata/buf_yaml/with_deps/buf.yaml")
+		require.NoError(t, err)
+
 		clientJSONConn, bufYAMLURI, capture := setupLSPServerForBufYAML(t, absPath, mkp, nil)
 		ctx := t.Context()
 
@@ -389,12 +386,12 @@ func TestBufYAMLDiagnostics_ClearedOnClose(t *testing.T) {
 		var result any
 		_, err = clientJSONConn.Call(ctx, protocol.MethodWorkspaceExecuteCommand, &protocol.ExecuteCommandParams{
 			Command:   "buf.dep.checkUpdates",
-			Arguments: []any{string(bufYAMLURI)},
+			Arguments: []protocol.LSPAny{newStringLSPAny(t, string(bufYAMLURI))},
 		}, &result)
 		require.NoError(t, err)
 
 		// Wait for the non-empty diagnostics.
-		diags := capture.wait(t, bufYAMLURI, 5*time.Second, func(p *protocol.PublishDiagnosticsParams) bool {
+		diags := capture.wait(t, bufYAMLURI, func(p *protocol.PublishDiagnosticsParams) bool {
 			return len(p.Diagnostics) > 0
 		})
 		require.NotNil(t, diags)
@@ -407,7 +404,7 @@ func TestBufYAMLDiagnostics_ClearedOnClose(t *testing.T) {
 		require.NoError(t, err)
 
 		// Diagnostics should now be cleared.
-		cleared := capture.wait(t, bufYAMLURI, 5*time.Second, func(p *protocol.PublishDiagnosticsParams) bool {
+		cleared := capture.wait(t, bufYAMLURI, func(p *protocol.PublishDiagnosticsParams) bool {
 			return len(p.Diagnostics) == 0
 		})
 		require.NotNil(t, cleared)
@@ -421,16 +418,16 @@ func TestBufYAMLDiagnostics_ClearedOnClose(t *testing.T) {
 func TestBufYAMLCheckUpdates_FileChange(t *testing.T) {
 	t.Parallel()
 
-	mkp, err := bufmodule.NewStaticModuleKeyProvider([]bufmodule.ModuleKey{
-		mustNewModuleKey(t, "buf.build/bufbuild/protovalidate", "00000000-0000-0000-0000-000000000011"),
-		mustNewModuleKey(t, "buf.build/googleapis/googleapis", "00000000-0000-0000-0000-000000000002"),
-	})
-	require.NoError(t, err)
-
-	absPath, err := filepath.Abs("testdata/buf_yaml/with_deps/buf.yaml")
-	require.NoError(t, err)
-
 	synctest.Test(t, func(t *testing.T) {
+		mkp, err := bufmodule.NewStaticModuleKeyProvider([]bufmodule.ModuleKey{
+			mustNewModuleKey(t, "buf.build/bufbuild/protovalidate", "00000000-0000-0000-0000-000000000011"),
+			mustNewModuleKey(t, "buf.build/googleapis/googleapis", "00000000-0000-0000-0000-000000000002"),
+		})
+		require.NoError(t, err)
+
+		absPath, err := filepath.Abs("testdata/buf_yaml/with_deps/buf.yaml")
+		require.NoError(t, err)
+
 		clientJSONConn, bufYAMLURI, _ := setupLSPServerForBufYAML(t, absPath, mkp, nil)
 		ctx := t.Context()
 
@@ -441,7 +438,7 @@ func TestBufYAMLCheckUpdates_FileChange(t *testing.T) {
 				Version:                2,
 			},
 			ContentChanges: []protocol.TextDocumentContentChangeEvent{
-				{Text: "version: v2\n"},
+				&protocol.TextDocumentContentChangeWholeDocument{Text: "version: v2\n"},
 			},
 		})
 		require.NoError(t, err)
@@ -487,14 +484,14 @@ func TestBufYAMLDocumentLinks(t *testing.T) {
 						Start: protocol.Position{Line: 2, Character: 4},
 						End:   protocol.Position{Line: 2, Character: 36},
 					},
-					Target: "https://buf.build/bufbuild/protovalidate",
+					Target: new(uri.URI("https://buf.build/bufbuild/protovalidate")),
 				},
 				{
 					Range: protocol.Range{
 						Start: protocol.Position{Line: 3, Character: 4},
 						End:   protocol.Position{Line: 3, Character: 35},
 					},
-					Target: "https://buf.build/googleapis/googleapis",
+					Target: new(uri.URI("https://buf.build/googleapis/googleapis")),
 				},
 			},
 		},
@@ -508,7 +505,7 @@ func TestBufYAMLDocumentLinks(t *testing.T) {
 						Start: protocol.Position{Line: 2, Character: 4},
 						End:   protocol.Position{Line: 2, Character: 43},
 					},
-					Target: "https://buf.build/bufbuild/protovalidate/docs/v1.1.1",
+					Target: new(uri.URI("https://buf.build/bufbuild/protovalidate/docs/v1.1.1")),
 				},
 			},
 		},
@@ -825,32 +822,36 @@ func TestBufYAMLHover(t *testing.T) {
 	absPath, err := filepath.Abs(fixture)
 	require.NoError(t, err)
 
-	clientJSONConn, bufYAMLURI, _ := setupLSPServerForBufYAML(t, absPath, nil, nil)
-	ctx := t.Context()
-
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			var hover *protocol.Hover
-			_, err := clientJSONConn.Call(ctx, protocol.MethodTextDocumentHover, &protocol.HoverParams{
-				TextDocumentPositionParams: protocol.TextDocumentPositionParams{
-					TextDocument: protocol.TextDocumentIdentifier{URI: bufYAMLURI},
-					Position:     protocol.Position{Line: tc.line, Character: tc.character},
-				},
-			}, &hover)
-			require.NoError(t, err)
+			synctest.Test(t, func(t *testing.T) {
+				clientJSONConn, bufYAMLURI, _ := setupLSPServerForBufYAML(t, absPath, nil, nil)
+				ctx := t.Context()
+				// Opening buf.yaml checks its ignore paths in the background.
+				synctest.Wait()
 
-			if tc.expectNoHover {
-				assert.Nil(t, hover, "expected no hover at (%d, %d)", tc.line, tc.character)
-				return
-			}
-			require.NotNil(t, hover, "expected hover at (%d, %d)", tc.line, tc.character)
-			assert.Equal(t, protocol.Markdown, hover.Contents.Kind)
-			for _, want := range tc.expectedContains {
-				assert.Contains(t, hover.Contents.Value, want,
-					"hover at (%d, %d) should contain %q", tc.line, tc.character, want)
-			}
+				var hover *protocol.Hover
+				_, err := clientJSONConn.Call(ctx, protocol.MethodTextDocumentHover, &protocol.HoverParams{
+					TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+						TextDocument: protocol.TextDocumentIdentifier{URI: bufYAMLURI},
+						Position:     protocol.Position{Line: tc.line, Character: tc.character},
+					},
+				}, &hover)
+				require.NoError(t, err)
+
+				if tc.expectNoHover {
+					assert.Nil(t, hover, "expected no hover at (%d, %d)", tc.line, tc.character)
+					return
+				}
+				require.NotNil(t, hover, "expected hover at (%d, %d)", tc.line, tc.character)
+				assert.Equal(t, protocol.MarkupKindMarkdown, requireMarkupContent(t, hover.Contents).Kind)
+				for _, want := range tc.expectedContains {
+					assert.Contains(t, requireMarkupContent(t, hover.Contents).Value, want,
+						"hover at (%d, %d) should contain %q", tc.line, tc.character, want)
+				}
+			})
 		})
 	}
 }
@@ -908,14 +909,14 @@ func TestBufYAMLHover_OtherFixtures(t *testing.T) {
 func TestBufYAMLIgnorePathDiagnostics(t *testing.T) {
 	t.Parallel()
 
-	absPath, err := filepath.Abs("testdata/buf_yaml/ignore_paths/buf.yaml")
-	require.NoError(t, err)
-
 	synctest.Test(t, func(t *testing.T) {
+		absPath, err := filepath.Abs("testdata/buf_yaml/ignore_paths/buf.yaml")
+		require.NoError(t, err)
+
 		_, bufYAMLURI, capture := setupLSPServerForBufYAML(t, absPath, nil, nil)
 
 		// Wait for diagnostics with at least 3 warnings (one per nonexistent path).
-		diags := capture.wait(t, bufYAMLURI, 10*time.Second, func(p *protocol.PublishDiagnosticsParams) bool {
+		diags := capture.wait(t, bufYAMLURI, func(p *protocol.PublishDiagnosticsParams) bool {
 			warnings := 0
 			for _, d := range p.Diagnostics {
 				if d.Severity == protocol.DiagnosticSeverityWarning {
@@ -953,7 +954,7 @@ func TestBufYAMLIgnorePathDiagnostics(t *testing.T) {
 				return
 			}
 			assert.Equal(t, protocol.DiagnosticSeverityWarning, d.Severity, "%s severity", label)
-			assert.Equal(t, "buf-lsp", d.Source, "%s source", label)
+			assert.Equal(t, protocol.NewOptional("buf-lsp"), d.Source, "%s source", label)
 			assert.Contains(t, d.Message, wantMsg, "%s message", label)
 		}
 

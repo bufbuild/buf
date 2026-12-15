@@ -29,6 +29,7 @@ import (
 
 	"buf.build/go/standard/xlog/xslog"
 	"buf.build/go/standard/xslices"
+	"cel.dev/cel-go/cel"
 	"github.com/bufbuild/buf/private/bufpkg/bufanalysis"
 	"github.com/bufbuild/buf/private/bufpkg/bufcheck"
 	"github.com/bufbuild/buf/private/bufpkg/bufmodule"
@@ -43,6 +44,7 @@ import (
 	"github.com/bufbuild/protocompile/experimental/source"
 	"github.com/bufbuild/protocompile/experimental/token/keyword"
 	"go.lsp.dev/protocol"
+	"go.lsp.dev/uri"
 )
 
 // file is a file that has been opened by the client.
@@ -50,7 +52,7 @@ import (
 // Mutating a file is thread-safe.
 type file struct {
 	lsp *lsp
-	uri protocol.URI
+	uri uri.URI
 
 	file *source.File
 	// Version is an opaque version identifier given to us by the LSP client. This
@@ -62,6 +64,7 @@ type file struct {
 	objectInfo storage.ObjectInfo // Info in the context of the workspace.
 
 	ir                   *ir.File
+	celTypesEnv          *cel.Env
 	referenceableSymbols map[ir.FullName]*symbol
 	symbols              []*symbol
 	irReport             *report.Report        // IR diagnostic report for code actions
@@ -92,7 +95,7 @@ func (f *file) Manager() *fileManager {
 
 // Reset clears all bookkeeping information on this file and resets it.
 func (f *file) Reset(ctx context.Context) {
-	f.lsp.logger.DebugContext(ctx, "resetting file", slog.String("uri", f.uri.Filename()))
+	f.lsp.logger.DebugContext(ctx, "resetting file", slog.String("uri", f.uri.FsPath()))
 	f.releaseWorkspace()
 	// Drop this file's references from the index before the file is zeroed.
 	f.lsp.referenceIndex.RemoveFile(f.uri)
@@ -133,7 +136,7 @@ func (f *file) ReadFromWorkspace(ctx context.Context) (err error) {
 		return nil
 	}
 
-	fileName := f.uri.Filename()
+	fileName := f.uri.FsPath()
 	var reader io.ReadCloser
 	switch info := f.objectInfo.(type) {
 	case bufmodule.FileInfo:
@@ -163,9 +166,9 @@ func (f *file) ReadFromWorkspace(ctx context.Context) (err error) {
 // Update updates the contents of this file with the given text received from
 // the LSP client.
 func (f *file) Update(ctx context.Context, version int32, text string) {
-	f.lsp.logger.InfoContext(ctx, "file updated", slog.String("uri", f.uri.Filename()), slog.Int("old_version", int(f.version)), slog.Int("new_version", int(version)))
+	f.lsp.logger.InfoContext(ctx, "file updated", slog.String("uri", f.uri.FsPath()), slog.Int("old_version", int(f.version)), slog.Int("new_version", int(version)))
 	f.version = version
-	f.file = source.NewFile(f.uri.Filename(), text)
+	f.file = source.NewFile(f.uri.FsPath(), text)
 	f.hasText = true
 
 	f.CancelChecks(ctx)
@@ -189,7 +192,7 @@ func (f *file) Update(ctx context.Context, version int32, text string) {
 func (f *file) RefreshWorkspace(ctx context.Context) {
 	f.lsp.logger.Debug(
 		"refresh workspace",
-		slog.String("file", f.uri.Filename()),
+		slog.String("file", f.uri.FsPath()),
 		slog.Int("version", int(f.version)),
 	)
 	defer f.lsp.workspaceManager.Cleanup(ctx)
@@ -247,6 +250,7 @@ func (f *file) RefreshIR(ctx context.Context) {
 	)
 	f.diagnostics = nil
 	f.ir = nil
+	f.celTypesEnv = nil
 	f.irReport = nil
 
 	// Opener creates a cached view of all files in the workspace.
@@ -298,6 +302,7 @@ func (f *file) RefreshIR(ctx context.Context) {
 
 	for i, file := range files {
 		file.ir = results[i].Value
+		file.celTypesEnv = nil
 		if f != file {
 			// Update symbols for imports.
 			file.IndexSymbols(ctx)
@@ -317,7 +322,7 @@ func (f *file) RefreshIR(ctx context.Context) {
 
 	f.lsp.logger.DebugContext(
 		ctx, "ir diagnostic(s)",
-		slog.String("uri", f.uri.Filename()),
+		slog.String("uri", f.uri.FsPath()),
 		slog.Int("count", len(f.diagnostics)),
 	)
 }
@@ -427,7 +432,7 @@ func (f *file) IndexSymbols(ctx context.Context) {
 			// This shouldn't happen, logging a warning
 			f.lsp.logger.Warn(
 				"found unresolved non-reference and non-option symbol",
-				slog.String("file", f.uri.Filename()),
+				slog.String("file", f.uri.FsPath()),
 				slog.Any("symbol", sym),
 			)
 		}
@@ -443,7 +448,7 @@ func (f *file) IndexSymbols(ctx context.Context) {
 		return diff
 	})
 
-	f.lsp.logger.DebugContext(ctx, "symbol indexing complete", slog.String("uri", f.uri.Filename()))
+	f.lsp.logger.DebugContext(ctx, "symbol indexing complete", slog.String("uri", f.uri.FsPath()))
 }
 
 // indexSymbols takes the IR [ir.File] for each [file] and returns all the file symbols in
@@ -463,6 +468,22 @@ func (f *file) indexSymbols() ([]*symbol, []*symbol) {
 		resolvedSyms, unresolvedSyms := f.irToSymbols(symbol)
 		resolved = append(resolved, resolvedSyms...)
 		unresolved = append(unresolved, unresolvedSyms...)
+	}
+	unresolved = append(unresolved, f.messageToSymbols(f.ir.Options())...)
+	for extend := range seq.Values(f.ir.AllExtends()) {
+		extendee := extend.Extendee()
+		span := extend.AST().AsExtend().Extendee.Span()
+		if extendee.IsZero() || span.IsZero() {
+			continue
+		}
+		unresolved = append(unresolved, &symbol{
+			file: f,
+			span: span,
+			kind: &reference{
+				def:      extendee.AST(),
+				fullName: extendee.FullName(),
+			},
+		})
 	}
 	return resolved, unresolved
 }
@@ -520,7 +541,7 @@ func (f *file) irToSymbols(irSymbol ir.Symbol) ([]*symbol, []*symbol) {
 			ir:   irSymbol,
 			file: f,
 			span: irSymbol.AsMember().AST().AsEnumValue().Name.Span(),
-			kind: &static{
+			kind: &referenceable{
 				ast: irSymbol.AsMember().AST(),
 			},
 		}
@@ -635,6 +656,7 @@ func (f *file) irToSymbols(irSymbol ir.Symbol) ([]*symbol, []*symbol) {
 		tag.def = tag
 		resolved = append(resolved, tag)
 		unresolved = append(unresolved, f.messageToSymbols(irSymbol.AsMember().Options())...)
+		unresolved = slices.AppendSeq(unresolved, f.enumValueSymbols(irSymbol.AsMember().PseudoOptions().Default))
 	case ir.SymbolKindExtension:
 		// Track the type reference for the extension field (e.g., "Testing" in "Testing testing = 89181;")
 		typeSpan := irSymbol.AsMember().TypeAST().AsPath().Span()
@@ -894,6 +916,7 @@ func (f *file) messageToSymbolsHelper(msg ir.MessageValue, index int, parents []
 		// tree, we get the span for (option) and .message for the first field. So we check the
 		// symbols we've collected so far in parents and make sure we have captured a symbol for
 		// each path component.
+		symbols = slices.AppendSeq(symbols, f.enumValueSymbols(field))
 		for element := range seq.Values(field.Elements()) {
 			key := field.KeyASTs().At(element.ValueNodeIndex())
 			components := slices.Collect(key.AsPath().Components())
@@ -966,6 +989,50 @@ func (f *file) messageToSymbolsHelper(msg ir.MessageValue, index int, parents []
 		}
 	}
 	return symbols
+}
+
+// enumValueSymbols yields a reference for each enum value name written as the
+// value of field.
+func (f *file) enumValueSymbols(field ir.Value) iter.Seq[*symbol] {
+	return func(yield func(*symbol) bool) {
+		enumType := field.Field().Element()
+		if !enumType.IsEnum() {
+			return
+		}
+		yieldExpr := func(expr ast.ExprAny) bool {
+			if expr.Kind() != ast.ExprKindPath {
+				return true
+			}
+			name := expr.AsPath().AsIdent()
+			if name.IsZero() {
+				return true
+			}
+			enumValue := enumType.MemberByName(name.Text())
+			if enumValue.IsZero() {
+				return true
+			}
+			return yield(&symbol{
+				file: f,
+				span: expr.Span(),
+				kind: &reference{
+					def:      enumValue.AST(),
+					fullName: enumValue.FullName(),
+				},
+			})
+		}
+		for expr := range seq.Values(field.ValueASTs()) {
+			if !yieldExpr(expr) {
+				return
+			}
+			if array := expr.AsArray(); !array.IsZero() {
+				for expr := range seq.Values(array.Elements()) {
+					if !yieldExpr(expr) {
+						return
+					}
+				}
+			}
+		}
+	}
 }
 
 // findSymbolByFullName searches for a referenceable symbol with the given full name
@@ -1083,7 +1150,7 @@ func (f *file) RunChecks(ctx context.Context) {
 		if diagnostic.Severity == protocol.DiagnosticSeverityError {
 			f.lsp.logger.DebugContext(
 				ctx, "checks skipped on diagnostic severity",
-				slog.String("severity", diagnostic.Severity.String()),
+				slog.String("severity", "Error"),
 			)
 			return // Skip on not buildable images.
 		}
@@ -1093,7 +1160,7 @@ func (f *file) RunChecks(ctx context.Context) {
 	module := f.workspace.GetModule(f.uri)
 	checkClient := f.workspace.CheckClient()
 	if workspace == nil || module == nil || checkClient == nil || f.objectInfo == nil {
-		f.lsp.logger.Debug("checks skipped", slog.String("uri", f.uri.Filename()))
+		f.lsp.logger.Debug("checks skipped", slog.String("uri", f.uri.FsPath()))
 		return
 	}
 	path := f.objectInfo.Path()
@@ -1117,8 +1184,8 @@ func (f *file) RunChecks(ctx context.Context) {
 	// checks run, so the goroutine must re-resolve the file under the lock
 	// before reading f.
 	lsp := f.lsp
-	uri := f.uri
-	uriFilename := f.uri.Filename()
+	fileURI := f.uri
+	uriFilename := f.uri.FsPath()
 
 	go func() {
 		var annotations []bufanalysis.FileAnnotation
@@ -1161,7 +1228,7 @@ func (f *file) RunChecks(ctx context.Context) {
 		lsp.lock.Lock()
 		defer lsp.lock.Unlock()
 
-		if lsp.fileManager.Get(uri) != f {
+		if lsp.fileManager.Get(fileURI) != f {
 			lsp.logger.DebugContext(ctx, "checks: file evicted while checks ran", slog.String("uri", uriFilename))
 			return // The file was evicted, and possibly re-tracked, while checks ran.
 		}
@@ -1174,7 +1241,6 @@ func (f *file) RunChecks(ctx context.Context) {
 
 		// Update diagnostics and publish.
 		if len(diagnostics) != 0 {
-			// TODO: prefer diagnostics from the old compiler to the new compiler to remove duplicates from both.
 			f.diagnostics = diagnostics
 		}
 		f.appendAnnotations(lintSourceName, annotations)
@@ -1190,22 +1256,20 @@ func (f *file) appendAnnotations(source string, annotations []bufanalysis.FileAn
 		protocolRange := reportLocationsToProtocolRange(startLocation, endLocation)
 		diagnostic := protocol.Diagnostic{
 			Range:    protocolRange,
-			Code:     annotation.Type(),
+			Code:     protocol.String(annotation.Type()),
 			Severity: protocol.DiagnosticSeverityWarning,
-			Source:   source,
-			Message:  annotation.Message(),
+			Source:   newOptionalNonZero(source),
+			Message:  protocol.String(annotation.Message()),
 		}
 		// Only link to buf.build/docs for built-in rules. Plugin and policy
 		// rules have their own documentation, so we skip the link entirely.
 		if annotation.PluginName() == "" && annotation.PolicyName() == "" {
-			diagnostic.CodeDescription = &protocol.CodeDescription{
-				Href: protocol.URI("https://buf.build/docs/lint/rules/#" + strings.ToLower(annotation.Type())),
+			diagnostic.CodeDescription = protocol.CodeDescription{
+				Href: uri.URI("https://buf.build/docs/lint/rules/#" + strings.ToLower(annotation.Type())),
 			}
 		}
 		if annotation.Type() == "IMPORT_USED" {
-			diagnostic.Tags = []protocol.DiagnosticTag{
-				protocol.DiagnosticTagUnnecessary,
-			}
+			diagnostic.Tags = protocol.NewDiagnosticTags(protocol.DiagnosticTagUnnecessary)
 		}
 		f.diagnostics = append(f.diagnostics, diagnostic)
 	}
@@ -1232,10 +1296,8 @@ func (f *file) PublishDiagnostics(ctx context.Context) {
 
 	// Publish the diagnostics. This error is automatically logged by the LSP framework.
 	_ = f.lsp.client.PublishDiagnostics(ctx, &protocol.PublishDiagnosticsParams{
-		URI: f.uri,
-		// NOTE: For some reason, Version is int32 in the document struct, but uint32 here.
-		// This seems like a bug in the LSP protocol package.
-		Version:     uint32(f.version),
+		URI:         f.uri,
+		Version:     newOptionalNonZero(f.version),
 		Diagnostics: diagnostics,
 	})
 }

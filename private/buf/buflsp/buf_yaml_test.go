@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.lsp.dev/protocol"
+	"go.lsp.dev/uri"
 )
 
 func TestParseBufYAMLDeps(t *testing.T) {
@@ -108,13 +109,16 @@ func TestIsBufYAMLURI(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		uri      protocol.URI
+		uri      uri.URI
 		expected bool
 	}{
 		{"file:///home/user/project/buf.yaml", true},
 		{"file:///home/user/project/buf.work.yaml", false},
 		{"file:///home/user/project/foo.proto", false},
 		{"file:///home/user/project/buf.yaml.bak", false},
+		// Virtual editor schemes must not panic or be treated as buf.yaml.
+		{"diffview://nil/buf.yaml", false},
+		{"untitled:buf.yaml", false},
 	}
 
 	for _, tt := range tests {
@@ -129,13 +133,15 @@ func TestIsBufGenYAMLURI(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		uri      protocol.URI
+		uri      uri.URI
 		expected bool
 	}{
 		{"file:///home/user/project/buf.gen.yaml", true},
 		{"file:///home/user/project/buf.go.gen.yaml", true},
 		{"file:///home/user/project/buf.connect-go.gen.yaml", true},
 		{"file:///home/user/project/buf.gen.go.yaml", true},
+		{"diffview://nil/buf.gen.yaml", false},
+		{"untitled:buf.gen.yaml", false},
 		{"file:///home/user/project/buf.gen-private.yaml", false},
 		{"file:///home/user/project/buf-go.gen.yaml", false},
 		{"file:///home/user/project/bufgo.gen.yaml", false},
@@ -160,7 +166,7 @@ func TestBufGenerateArgs(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		uri      protocol.URI
+		uri      uri.URI
 		expected []string
 	}{
 		{"file:///home/user/project/buf.gen.yaml", []string{"generate"}},
@@ -179,13 +185,15 @@ func TestIsBufPolicyYAMLURI(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		uri      protocol.URI
+		uri      uri.URI
 		expected bool
 	}{
 		{"file:///home/user/project/buf.policy.yaml", true},
 		{"file:///home/user/project/buf.yaml", false},
 		{"file:///home/user/project/buf.policy.yaml.bak", false},
 		{"file:///home/user/project/foo.proto", false},
+		{"diffview://nil/buf.policy.yaml", false},
+		{"untitled:buf.policy.yaml", false},
 	}
 
 	for _, tt := range tests {
@@ -200,13 +208,15 @@ func TestIsBufLockURI(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		uri      protocol.URI
+		uri      uri.URI
 		expected bool
 	}{
 		{"file:///home/user/project/buf.lock", true},
 		{"file:///home/user/project/buf.yaml", false},
 		{"file:///home/user/project/buf.lock.bak", false},
 		{"file:///home/user/project/foo.proto", false},
+		{"diffview://nil/buf.lock", false},
+		{"untitled:buf.lock", false},
 	}
 
 	for _, tt := range tests {
@@ -292,7 +302,8 @@ plugins:
 			wantPluginsKeyLine: 1,
 			wantAllRefs: []bsrRef{
 				{
-					ref: "buf.build/protocolbuffers/go",
+					ref:          "buf.build/protocolbuffers/go",
+					remotePlugin: true,
 					refRange: protocol.Range{
 						Start: protocol.Position{Line: 2, Character: 12},
 						End:   protocol.Position{Line: 2, Character: 12 + uint32(len("buf.build/protocolbuffers/go"))},
@@ -311,7 +322,8 @@ plugins:
 			wantPluginsKeyLine: 1,
 			wantAllRefs: []bsrRef{
 				{
-					ref: "buf.build/bufbuild/es:v2.2.2",
+					ref:          "buf.build/bufbuild/es:v2.2.2",
+					remotePlugin: true,
 					refRange: protocol.Range{
 						Start: protocol.Position{Line: 2, Character: 12},
 						End:   protocol.Position{Line: 2, Character: 12 + uint32(len("buf.build/bufbuild/es:v2.2.2"))},
@@ -321,7 +333,8 @@ plugins:
 			// all remote plugins are versioned, so versionedRefs == allRefs
 			wantVersionedRefs: []bsrRef{
 				{
-					ref: "buf.build/bufbuild/es:v2.2.2",
+					ref:          "buf.build/bufbuild/es:v2.2.2",
+					remotePlugin: true,
 					refRange: protocol.Range{
 						Start: protocol.Position{Line: 2, Character: 12},
 						End:   protocol.Position{Line: 2, Character: 12 + uint32(len("buf.build/bufbuild/es:v2.2.2"))},
@@ -346,14 +359,16 @@ inputs:
 			wantPluginsKeyLine: 1,
 			wantAllRefs: []bsrRef{
 				{
-					ref: "buf.build/bufbuild/es:v2.2.2",
+					ref:          "buf.build/bufbuild/es:v2.2.2",
+					remotePlugin: true,
 					refRange: protocol.Range{
 						Start: protocol.Position{Line: 2, Character: 12},
 						End:   protocol.Position{Line: 2, Character: 12 + uint32(len("buf.build/bufbuild/es:v2.2.2"))},
 					},
 				},
 				{
-					ref: "buf.build/protocolbuffers/go",
+					ref:          "buf.build/protocolbuffers/go",
+					remotePlugin: true,
 					refRange: protocol.Range{
 						Start: protocol.Position{Line: 4, Character: 12},
 						End:   protocol.Position{Line: 4, Character: 12 + uint32(len("buf.build/protocolbuffers/go"))},
@@ -369,7 +384,8 @@ inputs:
 			},
 			wantVersionedRefs: []bsrRef{
 				{
-					ref: "buf.build/bufbuild/es:v2.2.2",
+					ref:          "buf.build/bufbuild/es:v2.2.2",
+					remotePlugin: true,
 					refRange: protocol.Range{
 						Start: protocol.Position{Line: 2, Character: 12},
 						End:   protocol.Position{Line: 2, Character: 12 + uint32(len("buf.build/bufbuild/es:v2.2.2"))},
@@ -395,9 +411,11 @@ func TestBsrRefDocURL(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name    string
-		refStr  string
-		wantURL string
+		name   string
+		refStr string
+		// remotePlugin selects bsrRemotePluginURL instead of bsrRefDocURL.
+		remotePlugin bool
+		wantURL      string
 	}{
 		{
 			name:    "default_registry_no_ref",
@@ -406,8 +424,21 @@ func TestBsrRefDocURL(t *testing.T) {
 		},
 		{
 			name:    "default_registry_with_ref",
-			refStr:  "buf.build/bufbuild/es:v2.2.2",
-			wantURL: "https://buf.build/bufbuild/es/docs/v2.2.2",
+			refStr:  "buf.build/bufbuild/protovalidate:v1.0.0",
+			wantURL: "https://buf.build/bufbuild/protovalidate/docs/v1.0.0",
+		},
+		{
+			name:         "remote_plugin_no_version",
+			refStr:       "buf.build/bufbuild/es",
+			remotePlugin: true,
+			wantURL:      "https://buf.build/bufbuild/es",
+		},
+		{
+			// Remote plugin pages have no /docs/<ref> route.
+			name:         "remote_plugin_with_version",
+			refStr:       "buf.build/bufbuild/es:v2.2.2",
+			remotePlugin: true,
+			wantURL:      "https://buf.build/bufbuild/es?version=v2.2.2",
 		},
 		{
 			// /docs/<ref> is valid on any BSR host, not just buf.build.
@@ -427,7 +458,11 @@ func TestBsrRefDocURL(t *testing.T) {
 			t.Parallel()
 			ref, err := bufparse.ParseRef(tt.refStr)
 			require.NoError(t, err)
-			assert.Equal(t, tt.wantURL, bsrRefDocURL(ref))
+			got := bsrRefDocURL(ref)
+			if tt.remotePlugin {
+				got = bsrRemotePluginURL(ref)
+			}
+			assert.Equal(t, tt.wantURL, got)
 		})
 	}
 }

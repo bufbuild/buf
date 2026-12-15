@@ -1,0 +1,7 @@
+syntax = "proto3";
+
+package definition.v1;
+
+import "options.proto";
+
+option (definition.v1.file_tag) = "f";

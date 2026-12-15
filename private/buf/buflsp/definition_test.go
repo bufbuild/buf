@@ -16,12 +16,14 @@ package buflsp_test
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/bufbuild/buf/private/buf/buflsp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.lsp.dev/protocol"
+	"go.lsp.dev/uri"
 )
 
 func TestDefinition(t *testing.T) {
@@ -42,7 +44,7 @@ func TestDefinition(t *testing.T) {
 		name               string
 		line               uint32
 		character          uint32
-		expectedDefURI     protocol.URI
+		expectedDefURI     uri.URI
 		expectedDefLine    uint32
 		expectedDefCharMin uint32
 		expectedDefCharMax uint32
@@ -205,6 +207,233 @@ func TestDefinition(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDefinitionFileOption(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+
+	testProtoPath, err := filepath.Abs("testdata/definition/file_options.proto")
+	require.NoError(t, err)
+	optionsProtoPath, err := filepath.Abs("testdata/definition/options.proto")
+	require.NoError(t, err)
+
+	clientJSONConn, testURI := setupLSPServer(t, testProtoPath)
+
+	var locations []protocol.Location
+	_, err = clientJSONConn.Call(ctx, protocol.MethodTextDocumentDefinition, protocol.DefinitionParams{
+		TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+			TextDocument: protocol.TextDocumentIdentifier{URI: testURI},
+			Position:     protocol.Position{Line: 6, Character: 22},
+		},
+	}, &locations)
+	require.NoError(t, err)
+	require.Len(t, locations, 1)
+	assert.Equal(t, buflsp.FilePathToURI(optionsProtoPath), locations[0].URI)
+	assert.Equal(t, protocol.Position{Line: 7, Character: 9}, locations[0].Range.Start)
+}
+
+func TestDefinitionOptionEnumValue(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+
+	testProtoPath, err := filepath.Abs("testdata/definition/enum_option_values.proto")
+	require.NoError(t, err)
+	optionsProtoPath, err := filepath.Abs("testdata/definition/enum_options.proto")
+	require.NoError(t, err)
+
+	clientJSONConn, testURI := setupLSPServer(t, testProtoPath)
+	optionsURI := buflsp.FilePathToURI(optionsProtoPath)
+
+	tests := []struct {
+		name                 string
+		line                 uint32
+		character            uint32
+		expectNoDefinition   bool
+		expectedDefLine      uint32
+		expectedDefCharacter uint32
+	}{
+		{
+			name:                 "definition_of_enum_value_as_option_value",
+			line:                 7,
+			character:            33,
+			expectedDefLine:      8,
+			expectedDefCharacter: 2,
+		},
+		{
+			name:                 "definition_of_enum_value_in_message_literal",
+			line:                 8,
+			character:            40,
+			expectedDefLine:      8,
+			expectedDefCharacter: 2,
+		},
+		{
+			name:                 "definition_of_first_enum_value_in_list_literal",
+			line:                 12,
+			character:            42,
+			expectedDefLine:      8,
+			expectedDefCharacter: 2,
+		},
+		{
+			name:                 "definition_of_last_enum_value_in_list_literal",
+			line:                 12,
+			character:            54,
+			expectedDefLine:      9,
+			expectedDefCharacter: 2,
+		},
+		{
+			name:                 "definition_of_enum_value_alias",
+			line:                 20,
+			character:            42,
+			expectedDefLine:      10,
+			expectedDefCharacter: 2,
+		},
+		{
+			name:                 "definition_of_enum_value_after_unknown_value_in_list_literal",
+			line:                 20,
+			character:            67,
+			expectedDefLine:      9,
+			expectedDefCharacter: 2,
+		},
+		{
+			name:                 "definition_of_enum_value_as_default",
+			line:                 24,
+			character:            29,
+			expectedDefLine:      9,
+			expectedDefCharacter: 2,
+		},
+		{
+			name:               "no_definition_of_numeric_enum_value",
+			line:               16,
+			character:          33,
+			expectNoDefinition: true,
+		},
+		{
+			name:                 "definition_of_option_name",
+			line:                 7,
+			character:            24,
+			expectedDefLine:      20,
+			expectedDefCharacter: 8,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var locations []protocol.Location
+			_, defErr := clientJSONConn.Call(ctx, protocol.MethodTextDocumentDefinition, protocol.DefinitionParams{
+				TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+					TextDocument: protocol.TextDocumentIdentifier{
+						URI: testURI,
+					},
+					Position: protocol.Position{
+						Line:      tt.line,
+						Character: tt.character,
+					},
+				},
+			}, &locations)
+			require.NoError(t, defErr)
+			if tt.expectNoDefinition {
+				assert.Empty(t, locations)
+				return
+			}
+			require.Len(t, locations, 1, "expected exactly one definition location")
+			assert.Equal(t, optionsURI, locations[0].URI)
+			assert.Equal(t, tt.expectedDefLine, locations[0].Range.Start.Line)
+			assert.Equal(t, tt.expectedDefCharacter, locations[0].Range.Start.Character)
+		})
+	}
+}
+
+func TestDefinitionExtendee(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+
+	testProtoPath, err := filepath.Abs("testdata/definition/extendee.proto")
+	require.NoError(t, err)
+
+	clientJSONConn, testURI := setupLSPServer(t, testProtoPath)
+
+	tests := []struct {
+		name            string
+		line            uint32
+		character       uint32
+		expectedDefURI  uri.URI // Empty for descriptor.proto, checked by its path.
+		expectedDefLine uint32
+	}{
+		{
+			name:            "definition_of_extendee",
+			line:            14, // Line with "extend Base {"
+			character:       7,  // On "Base"
+			expectedDefURI:  testURI,
+			expectedDefLine: 6, // message Base
+		},
+		{
+			name:            "definition_of_nested_extendee",
+			line:            19, // Line with "  extend Base {" in message Holder
+			character:       9,  // On "Base"
+			expectedDefURI:  testURI,
+			expectedDefLine: 6, // message Base
+		},
+		{
+			name:      "definition_of_options_extendee",
+			line:      10, // Line with "extend google.protobuf.FileOptions {"
+			character: 23, // On "FileOptions"
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var locations []protocol.Location
+			_, defErr := clientJSONConn.Call(ctx, protocol.MethodTextDocumentDefinition, protocol.DefinitionParams{
+				TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+					TextDocument: protocol.TextDocumentIdentifier{
+						URI: testURI,
+					},
+					Position: protocol.Position{
+						Line:      tt.line,
+						Character: tt.character,
+					},
+				},
+			}, &locations)
+			require.NoError(t, defErr)
+			require.Len(t, locations, 1, "expected exactly one definition location")
+			if tt.expectedDefURI == "" {
+				assert.True(t, strings.HasSuffix(string(locations[0].URI), "google/protobuf/descriptor.proto"), locations[0].URI)
+				return
+			}
+			assert.Equal(t, tt.expectedDefURI, locations[0].URI)
+			assert.Equal(t, tt.expectedDefLine, locations[0].Range.Start.Line)
+		})
+	}
+
+	t.Run("references_include_extend_blocks", func(t *testing.T) {
+		t.Parallel()
+		var locations []protocol.Location
+		_, refErr := clientJSONConn.Call(ctx, protocol.MethodTextDocumentReferences, protocol.ReferenceParams{
+			TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+				TextDocument: protocol.TextDocumentIdentifier{
+					URI: testURI,
+				},
+				Position: protocol.Position{
+					Line:      6, // Line with "message Base {"
+					Character: 8, // On "Base"
+				},
+			},
+			Context: protocol.ReferenceContext{IncludeDeclaration: false},
+		}, &locations)
+		require.NoError(t, refErr)
+		var lines []uint32
+		for _, location := range locations {
+			assert.Equal(t, testURI, location.URI)
+			lines = append(lines, location.Range.Start.Line)
+		}
+		assert.ElementsMatch(t, []uint32{14, 19}, lines)
+	})
 }
 
 // TestDefinitionURLEncoding verifies that file paths with special characters
