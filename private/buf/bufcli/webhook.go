@@ -36,10 +36,10 @@ func ParseWebhookScope(webhookScopeString string) (string, *webhookv1.WebhookSco
 	case 0:
 		registry := strings.TrimSpace(webhookScopeString)
 		if registry == "" {
-			return "", nil, errors.New("registry is empty")
+			return "", nil, newInvalidWebhookScopeError(webhookScopeString, errors.New("registry is empty"))
 		}
 		if _, err := netext.ValidateHostname(registry); err != nil {
-			return "", nil, fmt.Errorf("registry %q is not a valid hostname: %w", registry, err)
+			return "", nil, newInvalidWebhookScopeError(webhookScopeString, err)
 		}
 		return registry, &webhookv1.WebhookScopeRef{
 			Value: &webhookv1.WebhookScopeRef_Instance_{
@@ -49,7 +49,7 @@ func ParseWebhookScope(webhookScopeString string) (string, *webhookv1.WebhookSco
 	case 1:
 		moduleOwner, err := ParseModuleOwner(webhookScopeString)
 		if err != nil {
-			return "", nil, err
+			return "", nil, newInvalidWebhookScopeError(webhookScopeString, err)
 		}
 		return moduleOwner.Registry(), &webhookv1.WebhookScopeRef{
 			Value: &webhookv1.WebhookScopeRef_OrganizationRef{
@@ -63,7 +63,7 @@ func ParseWebhookScope(webhookScopeString string) (string, *webhookv1.WebhookSco
 	case 2:
 		moduleFullName, err := bufparse.ParseFullName(webhookScopeString)
 		if err != nil {
-			return "", nil, err
+			return "", nil, newInvalidWebhookScopeError(webhookScopeString, err)
 		}
 		return moduleFullName.Registry(), &webhookv1.WebhookScopeRef{
 			Value: &webhookv1.WebhookScopeRef_ModuleRef{
@@ -78,10 +78,7 @@ func ParseWebhookScope(webhookScopeString string) (string, *webhookv1.WebhookSco
 			},
 		}, nil
 	default:
-		return "", nil, fmt.Errorf(
-			"invalid webhook scope %q: must be in the form registry, registry/organization, or registry/organization/module",
-			webhookScopeString,
-		)
+		return "", nil, newInvalidWebhookScopeError(webhookScopeString, nil)
 	}
 }
 
@@ -155,6 +152,14 @@ func WebhookEventTypeStrings() []string {
 }
 
 // *** PRIVATE ***
+
+func newInvalidWebhookScopeError(webhookScopeString string, err error) error {
+	const message = "invalid webhook scope %q: must be in the form registry, registry/organization, or registry/organization/module"
+	if err != nil {
+		return fmt.Errorf(message+": %w", webhookScopeString, err)
+	}
+	return fmt.Errorf(message, webhookScopeString)
+}
 
 func isSubscribableWebhookEventType(webhookEventType webhookv1.EventType) bool {
 	switch webhookEventType {

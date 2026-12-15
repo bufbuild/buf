@@ -17,6 +17,7 @@ package webhooklist
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	modulev1 "buf.build/gen/go/bufbuild/registry/protocolbuffers/go/buf/registry/module/v1"
@@ -186,7 +187,11 @@ func parseWebhookScopeTypes(webhookScopeTypeStrings []string) ([]webhookv1.Webho
 				strings.Join(allWebhookScopeTypeStrings(), ", "),
 			)
 		}
-		webhookScopeTypes = append(webhookScopeTypes, webhookv1.WebhookScopeType(value))
+		webhookScopeType := webhookv1.WebhookScopeType(value)
+		if slices.Contains(webhookScopeTypes, webhookScopeType) {
+			continue
+		}
+		webhookScopeTypes = append(webhookScopeTypes, webhookScopeType)
 	}
 	return webhookScopeTypes, nil
 }

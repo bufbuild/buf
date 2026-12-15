@@ -48,7 +48,7 @@ func NewCommand(
 	return &appcmd.Command{
 		Use:   name + " " + internal.ScopeArgUsage,
 		Short: "Create a BSR webhook",
-		Long:  internal.ScopeArgLong,
+		Long:  internal.ScopeArgLong + "\n\n" + internal.EventScopeLong,
 		Args:  appcmd.ExactArgs(1),
 		Run: builder.NewRunFunc(
 			func(ctx context.Context, container appext.Container) error {
@@ -86,7 +86,7 @@ func (f *flags) Bind(flagSet *pflag.FlagSet) {
 		&f.URL,
 		urlFlagName,
 		"",
-		"The URL that events are delivered to",
+		"The URL that events are delivered to. Must be an https URL",
 	)
 	_ = appcmd.MarkFlagRequired(flagSet, urlFlagName)
 	flagSet.StringSliceVar(
@@ -100,7 +100,7 @@ func (f *flags) Bind(flagSet *pflag.FlagSet) {
 		&f.SigningSecretFile,
 		signingSecretFileFlagName,
 		"",
-		`The path to a file containing the secret used to sign deliveries, or "-" to read from stdin. Trailing newlines are removed. If not set, deliveries are not signed`,
+		`The path to a file containing the secret used to sign the body of each request sent to the URL, or "-" to read from stdin. Trailing newlines are removed. Must be 16 to 256 bytes. If not set, requests are not signed`,
 	)
 	flagSet.StringVar(
 		&f.Format,

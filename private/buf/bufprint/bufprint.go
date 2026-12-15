@@ -602,6 +602,8 @@ type outputWebhook struct {
 	UpdateTime           time.Time `json:"update_time" bufprint:"Update Time"`
 }
 
+// fullName returns the scope and name, since names are only unique within a
+// scope.
 func (w outputWebhook) fullName() string {
-	return w.Name
+	return w.Scope + " " + w.Name
 }

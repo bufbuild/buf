@@ -43,14 +43,17 @@ func TestParseWebhookScope(t *testing.T) {
 
 	for _, invalid := range []string{
 		"",
+		"not a hostname",
 		"buf.build/",
 		"/acme",
 		"buf.build/acme/",
+		"buf.build//petapis",
+		"https://buf.build",
+		"buf.build/acme/petapis/",
 		"buf.build/acme/petapis/extra",
-		"not a hostname",
 	} {
 		_, _, err := ParseWebhookScope(invalid)
-		assert.Error(t, err, "input %q", invalid)
+		assert.ErrorContains(t, err, "invalid webhook scope", "input %q", invalid)
 	}
 }
 
@@ -72,6 +75,21 @@ func TestNewWebhookRef(t *testing.T) {
 	assert.Error(t, err)
 	_, err = NewWebhookRef(scopeRef, "", "")
 	assert.Error(t, err)
+}
+
+func TestNewWebhookNotFoundError(t *testing.T) {
+	t.Parallel()
+	assert.EqualError(
+		t,
+		NewWebhookNotFoundError("ci", "", "buf.build/acme"),
+		`a webhook named "ci" does not exist in "buf.build/acme"`,
+	)
+	// The scope is not used to look up a webhook by id, so it is not named.
+	assert.EqualError(
+		t,
+		NewWebhookNotFoundError("", "abc", "buf.build/acme"),
+		`a webhook with id "abc" does not exist`,
+	)
 }
 
 func TestParseWebhookEventType(t *testing.T) {

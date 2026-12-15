@@ -15,7 +15,6 @@
 package webhookupdate
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 
@@ -49,7 +48,7 @@ func NewCommand(
 	return &appcmd.Command{
 		Use:   name + " " + internal.ScopeArgUsage,
 		Short: "Update a BSR webhook",
-		Long:  internal.ScopeArgLong + "\n\nThe scope of a webhook cannot be changed.",
+		Long:  internal.ScopeArgLong + "\n\nThe scope of a webhook cannot be changed.\n\n" + internal.EventScopeLong,
 		Args:  appcmd.ExactArgs(1),
 		Run: builder.NewRunFunc(
 			func(ctx context.Context, container appext.Container) error {
@@ -85,7 +84,7 @@ func (f *flags) Bind(flagSet *pflag.FlagSet) {
 		&f.ID,
 		idFlagName,
 		"",
-		fmt.Sprintf("The id of the webhook. Exactly one of --%s or --%s is required", nameFlagName, idFlagName),
+		fmt.Sprintf("The id of the webhook. Exactly one of --%s or --%s is required. %s", nameFlagName, idFlagName, internal.IDFlagUsageSuffix),
 	)
 	bufcli.BindStringPointer(
 		flagSet,
@@ -97,7 +96,7 @@ func (f *flags) Bind(flagSet *pflag.FlagSet) {
 		flagSet,
 		urlFlagName,
 		&f.URL,
-		"The new URL that events are delivered to",
+		"The new URL that events are delivered to. Must be an https URL",
 	)
 	flagSet.StringSliceVar(
 		&f.Events,
@@ -109,13 +108,13 @@ func (f *flags) Bind(flagSet *pflag.FlagSet) {
 		&f.SigningSecretFile,
 		signingSecretFileFlagName,
 		"",
-		`The path to a file containing the new secret used to sign deliveries, or "-" to read from stdin. Trailing newlines are removed`,
+		`The path to a file containing the new secret used to sign the body of each request sent to the URL, or "-" to read from stdin. Trailing newlines are removed. Must be 16 to 256 bytes`,
 	)
 	flagSet.BoolVar(
 		&f.RemoveSigningSecret,
 		removeSigningSecretFlagName,
 		false,
-		"Remove the signing secret, so that deliveries are not signed",
+		"Remove the signing secret, so that requests are not signed",
 	)
 }
 
@@ -185,9 +184,12 @@ func run(
 	); err != nil {
 		switch connect.CodeOf(err) {
 		case connect.CodeNotFound:
-			return bufcli.NewWebhookNotFoundError(cmp.Or(flags.Name, flags.ID), container.Arg(0))
+			return bufcli.NewWebhookNotFoundError(flags.Name, flags.ID, container.Arg(0))
 		case connect.CodeAlreadyExists:
 			if flags.NewName != nil {
+				if flags.ID != "" {
+					return fmt.Errorf("a webhook named %q already exists in the scope of webhook %q", *flags.NewName, flags.ID)
+				}
 				return bufcli.NewWebhookNameAlreadyExistsError(*flags.NewName, container.Arg(0))
 			}
 		}

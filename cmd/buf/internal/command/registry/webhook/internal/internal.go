@@ -45,6 +45,18 @@ const (
   <remote>                         the BSR instance, such as buf.build
   <remote>/<organization>          an organization, such as buf.build/acme
   <remote>/<organization>/<module> a module, such as buf.build/acme/petapis`
+	// EventScopeLong describes which event types a webhook can subscribe to
+	// in each scope.
+	EventScopeLong = `A webhook can only subscribe to event types that occur within its scope:
+
+  EVENT_TYPE_MODULE_COMMITS_PUSHED  any scope
+  EVENT_TYPE_MODULES_CREATED        the BSR instance or an organization
+  EVENT_TYPE_ORGANIZATIONS_CREATED  the BSR instance`
+	// IDFlagUsageSuffix is appended to the usage of the --id flag.
+	IDFlagUsageSuffix = "When set, only the remote of the scope is used"
+
+	minSigningSecretLength = 16
+	maxSigningSecretLength = 256
 )
 
 // EventFlagUsage returns the usage of an event type flag.
@@ -64,13 +76,17 @@ func ParseWebhookEventTypes(webhookEventTypeStrings []string) ([]webhookv1.Event
 		if err != nil {
 			return nil, err
 		}
+		if slices.Contains(webhookEventTypes, webhookEventType) {
+			continue
+		}
 		webhookEventTypes = append(webhookEventTypes, webhookEventType)
 	}
 	return webhookEventTypes, nil
 }
 
 // ReadSigningSecretFile reads a signing secret from a file path, or from stdin
-// if the path is "-". Trailing newlines are removed.
+// if the path is "-". Trailing newlines are removed, and the secret must be
+// 16 to 256 bytes.
 func ReadSigningSecretFile(container app.StdinContainer, path string) ([]byte, error) {
 	var data []byte
 	var err error
@@ -85,6 +101,15 @@ func ReadSigningSecretFile(container app.StdinContainer, path string) ([]byte, e
 	signingSecret := bytes.TrimRight(data, "\r\n")
 	if len(signingSecret) == 0 {
 		return nil, fmt.Errorf("signing secret from %q is empty", path)
+	}
+	if len(signingSecret) < minSigningSecretLength || len(signingSecret) > maxSigningSecretLength {
+		return nil, fmt.Errorf(
+			"signing secret from %q must be %d to %d bytes, got %d",
+			path,
+			minSigningSecretLength,
+			maxSigningSecretLength,
+			len(signingSecret),
+		)
 	}
 	return signingSecret, nil
 }

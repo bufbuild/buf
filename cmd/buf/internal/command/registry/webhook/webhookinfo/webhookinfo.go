@@ -15,7 +15,6 @@
 package webhookinfo
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 
@@ -82,7 +81,7 @@ func (f *flags) Bind(flagSet *pflag.FlagSet) {
 		&f.ID,
 		idFlagName,
 		"",
-		fmt.Sprintf("The id of the webhook. Exactly one of --%s or --%s is required", nameFlagName, idFlagName),
+		fmt.Sprintf("The id of the webhook. Exactly one of --%s or --%s is required. %s", nameFlagName, idFlagName, internal.IDFlagUsageSuffix),
 	)
 	flagSet.StringVar(
 		&f.Format,
@@ -122,7 +121,7 @@ func run(
 	)
 	if err != nil {
 		if connect.CodeOf(err) == connect.CodeNotFound {
-			return bufcli.NewWebhookNotFoundError(cmp.Or(flags.Name, flags.ID), container.Arg(0))
+			return bufcli.NewWebhookNotFoundError(flags.Name, flags.ID, container.Arg(0))
 		}
 		return err
 	}

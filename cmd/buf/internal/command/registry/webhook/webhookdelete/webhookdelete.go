@@ -77,7 +77,7 @@ func (f *flags) Bind(flagSet *pflag.FlagSet) {
 		&f.ID,
 		idFlagName,
 		"",
-		fmt.Sprintf("The id of the webhook. Exactly one of --%s or --%s is required", nameFlagName, idFlagName),
+		fmt.Sprintf("The id of the webhook. Exactly one of --%s or --%s is required. %s", nameFlagName, idFlagName, internal.IDFlagUsageSuffix),
 	)
 	flagSet.BoolVar(
 		&f.Force,
@@ -118,7 +118,7 @@ func run(
 		},
 	); err != nil {
 		if connect.CodeOf(err) == connect.CodeNotFound {
-			return bufcli.NewWebhookNotFoundError(nameOrID, container.Arg(0))
+			return bufcli.NewWebhookNotFoundError(flags.Name, flags.ID, container.Arg(0))
 		}
 		return err
 	}

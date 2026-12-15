@@ -15,7 +15,6 @@
 package webhookping
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"time"
@@ -59,7 +58,7 @@ to a different URL using the webhook's signing secret.
 To ping a URL before creating a webhook, set --url without --name or --id. Set
 --signing-secret-file to sign the ping.
 
-The command fails if the ping is not delivered successfully.`,
+The command fails if the ping fails.`,
 		Args: appcmd.ExactArgs(1),
 		Run: builder.NewRunFunc(
 			func(ctx context.Context, container appext.Container) error {
@@ -96,19 +95,19 @@ func (f *flags) Bind(flagSet *pflag.FlagSet) {
 		&f.ID,
 		idFlagName,
 		"",
-		"The id of an existing webhook",
+		"The id of an existing webhook. "+internal.IDFlagUsageSuffix,
 	)
 	bufcli.BindStringPointer(
 		flagSet,
 		urlFlagName,
 		&f.URL,
-		"The URL to deliver the ping to. Required if neither --name nor --id is set",
+		"The URL to deliver the ping to. Must be an https URL. Required if neither --name nor --id is set",
 	)
 	flagSet.StringVar(
 		&f.SigningSecretFile,
 		signingSecretFileFlagName,
 		"",
-		`The path to a file containing the secret used to sign the ping, or "-" to read from stdin. Trailing newlines are removed. Only used if neither --name nor --id is set`,
+		`The path to a file containing the secret used to sign the ping, or "-" to read from stdin. Trailing newlines are removed. Must be 16 to 256 bytes. Cannot be set with --name or --id, which sign the ping with the webhook's signing secret`,
 	)
 	flagSet.StringVar(
 		&f.Format,
@@ -143,7 +142,7 @@ func run(
 	resp, err := webhookServiceClient.PingWebhook(ctx, request)
 	if err != nil {
 		if connect.CodeOf(err) == connect.CodeNotFound && request.GetExisting() != nil {
-			return bufcli.NewWebhookNotFoundError(cmp.Or(flags.Name, flags.ID), container.Arg(0))
+			return bufcli.NewWebhookNotFoundError(flags.Name, flags.ID, container.Arg(0))
 		}
 		return err
 	}
@@ -161,7 +160,11 @@ func run(
 			}
 		}
 	case bufprint.FormatJSON:
-		data, err := protoencoding.NewJSONMarshaler(nil, protoencoding.JSONMarshalerWithIndent()).Marshal(resp)
+		data, err := protoencoding.NewJSONMarshaler(
+			nil,
+			protoencoding.JSONMarshalerWithUseProtoNames(),
+			protoencoding.JSONMarshalerWithEmitUnpopulated(),
+		).Marshal(resp)
 		if err != nil {
 			return err
 		}
@@ -172,6 +175,9 @@ func run(
 		return syserror.Newf("unknown format: %s", format)
 	}
 	if resp.GetErrorMessage() != "" {
+		if resp.GetHttpStatusCode() == 0 {
+			return fmt.Errorf("ping failed after %s: %s", duration, resp.GetErrorMessage())
+		}
 		return fmt.Errorf(
 			"ping failed after %s with HTTP status %d: %s",
 			duration,
