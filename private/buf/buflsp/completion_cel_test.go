@@ -74,6 +74,7 @@ func TestCELCompletion(t *testing.T) {
 	// 279:  `    expression: "this.locations.all(key, key."`                         (MapRangeHolder — iteration over map keys)
 	// 290:  `    expression: "this.items.all(x, x.addresses.all(x, x."`              (ShadowedIterHolder — shadowed iteration variable)
 	// 301:  `    expression: "this.items.all(x, x.label != '') && this.items.all(y, y."` (JoinedComprehensionHolder — after a closed comprehension)
+	// 312:  `    expression: "this.items.all(x, x.label != ')' && x.addresses.all(a, x."` (ParenStringHolder — paren in a string literal)
 	//
 	// cel_completion_extend.proto (0-indexed lines):
 	//  15:  `      expression: "this."`                                             (predefined; this is the string field value)
@@ -572,6 +573,14 @@ func TestCELCompletion(t *testing.T) {
 			name:                "joined_comprehension_iter_var",
 			line:                301,
 			character:           73, // closing `"` after `...all(y, y.`
+			expectedContains:    []string{"label", "addresses"},
+			expectedNotContains: []string{"startsWith"},
+		},
+		{
+			// The `)` in the string literal does not close the all() over `x`.
+			name:                "paren_string_iter_var",
+			line:                312,
+			character:           74, // closing `"` after `...all(a, x.`
 			expectedContains:    []string{"label", "addresses"},
 			expectedNotContains: []string{"startsWith"},
 		},

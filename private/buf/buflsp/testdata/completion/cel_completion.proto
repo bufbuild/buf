@@ -302,3 +302,14 @@ message JoinedComprehensionHolder {
     expression: "this.items.all(x, x.label != '') && this.items.all(y, y."
   };
 }
+
+// ParenStringHolder exercises completions after string literals that contain
+// parens, which do not open or close comprehensions.
+message ParenStringHolder {
+  repeated Item items = 1;
+
+  option (buf.validate.message).cel = {
+    id: "paren.string"
+    expression: "this.items.all(x, x.label != ')' && x.addresses.all(a, x."
+  };
+}

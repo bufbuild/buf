@@ -349,7 +349,7 @@ func celParseIteratorBody(celContent string) (layer celComprehensionLayer, close
 	// candidate of "item.zip_code > 0)" with one unmatched ")". Otherwise they
 	// end before an operator, as in "x.ok) && this.items", whose range is the
 	// receiver of the macro.
-	unmatched := strings.Count(rangeCandidate, ")") - strings.Count(rangeCandidate, "(")
+	unmatched := celUnmatchedCloseParens(rangeCandidate)
 	for unmatched > closes && strings.HasSuffix(rangeCandidate, ")") {
 		rangeCandidate = strings.TrimRight(rangeCandidate[:len(rangeCandidate)-1], " \t\r\n")
 		closes++
@@ -362,6 +362,30 @@ func celParseIteratorBody(celContent string) (layer celComprehensionLayer, close
 		closes = max(unmatched, 0)
 	}
 	return celComprehensionLayer{rangeExpr: rangeCandidate, iterVar: candidate, macro: bestMacro}, closes, chained, body, true
+}
+
+// celUnmatchedCloseParens returns the number of closing parens in s, outside of
+// string literals, less the number of opening parens.
+func celUnmatchedCloseParens(s string) int {
+	var unmatched int
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case quote != 0 && c == '\\':
+			i++
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '(':
+			unmatched--
+		case c == ')':
+			unmatched++
+		}
+	}
+	return unmatched
 }
 
 // celCurrentPrefix extracts the identifier being typed at the end of celContent.
