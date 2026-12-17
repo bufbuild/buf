@@ -224,11 +224,19 @@ func dial(container appext.Container, flags *flags) (io.ReadWriteCloser, error) 
 	// TODO: Add other transport implementations, such as TCP, here!
 
 	default:
-		// Fall back to stdio by default.
+		// Fall back to stdio by default. A blocked read from stdin cannot be
+		// interrupted. Stdin is copied through a pipe instead, and closing the
+		// connection closes the pipe. The server can then exit while the
+		// client keeps stdin open.
+		stdinReader, stdinWriter := io.Pipe()
+		go func() {
+			_, err := io.Copy(stdinWriter, container.Stdin())
+			stdinWriter.CloseWithError(err)
+		}()
 		return xio.CompositeReadWriteCloser(
-			container.Stdin(),
+			stdinReader,
 			container.Stdout(),
-			xio.NopCloser,
+			stdinReader,
 		), nil
 	}
 }
