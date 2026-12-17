@@ -856,28 +856,41 @@ func formatCELDoc(doc *common.Doc, headerPrefix ...string) string {
 		}
 
 		if hasSignatures {
-			// Children are overloads
+			// Children are overloads, each with its own examples
 			result.WriteString("\n\n**Overloads**:")
+			var examples []*common.Doc
 			for _, child := range doc.Children {
 				if child.Signature != "" {
 					fmt.Fprintf(&result, "\n- `%s`", child.Signature)
 					if child.Description != "" {
 						fmt.Fprintf(&result, ": %s", child.Description)
 					}
+					examples = append(examples, child.Children...)
 				}
 			}
+			writeCELExamples(&result, examples)
 		} else {
 			// Children are examples (e.g., for macros)
-			result.WriteString("\n\n**Examples**:")
-			for _, child := range doc.Children {
-				if child.Description != "" {
-					fmt.Fprintf(&result, "\n```cel\n%s\n```", child.Description)
-				}
-			}
+			writeCELExamples(&result, doc.Children)
 		}
 	}
 
 	return result.String()
+}
+
+// writeCELExamples writes an **Examples** section with a CEL code block for
+// each example doc that has a description, or nothing if none do.
+func writeCELExamples(result *strings.Builder, examples []*common.Doc) {
+	examples = slices.DeleteFunc(slices.Clone(examples), func(example *common.Doc) bool {
+		return example.Description == ""
+	})
+	if len(examples) == 0 {
+		return
+	}
+	result.WriteString("\n\n**Examples**:")
+	for _, example := range examples {
+		fmt.Fprintf(result, "\n```cel\n%s\n```", example.Description)
+	}
 }
 
 // getCELOperatorDocs returns documentation for CEL operators.

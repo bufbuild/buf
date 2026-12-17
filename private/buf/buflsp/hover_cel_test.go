@@ -80,19 +80,19 @@ func TestCELHover(t *testing.T) {
 			name:     "operator: &&",
 			line:     40,
 			char:     22,
-			expected: "**Operator**: `&&`\n\nlogically AND two boolean values. Errors and unknown values\nare valid inputs and will not halt evaluation.\n\n**Overloads**:\n- `bool && bool -> bool`\n\n[CEL by Example](https://celbyexample.com/logical-operators/#and)",
+			expected: "**Operator**: `&&`\n\nlogically AND two boolean values. Errors and unknown values\nare valid inputs and will not halt evaluation.\n\n**Overloads**:\n- `bool && bool -> bool`\n\n**Examples**:\n```cel\ntrue && true   // true\ntrue && false  // false\nerror && true  // error\nerror && false // false\n```\n\n[CEL by Example](https://celbyexample.com/logical-operators/#and)",
 		},
 		{
 			name:     "operator: ||",
 			line:     45,
 			char:     22,
-			expected: "**Operator**: `||`\n\nlogically OR two boolean values. Errors and unknown values\nare valid inputs and will not halt evaluation.\n\n**Overloads**:\n- `bool || bool -> bool`\n\n[CEL by Example](https://celbyexample.com/logical-operators/#or)",
+			expected: "**Operator**: `||`\n\nlogically OR two boolean values. Errors and unknown values\nare valid inputs and will not halt evaluation.\n\n**Overloads**:\n- `bool || bool -> bool`\n\n**Examples**:\n```cel\ntrue || false // true\nfalse || false // false\nerror || true // true\nerror || error // true\n```\n\n[CEL by Example](https://celbyexample.com/logical-operators/#or)",
 		},
 		{
 			name:     "operator: !",
 			line:     50,
 			char:     17,
-			expected: "**Operator**: `!`\n\nlogically negate a boolean value.\n\n**Overloads**:\n- `!bool -> bool`\n\n[CEL by Example](https://celbyexample.com/logical-operators/#not)",
+			expected: "**Operator**: `!`\n\nlogically negate a boolean value.\n\n**Overloads**:\n- `!bool -> bool`\n\n**Examples**:\n```cel\n!true // false\n!false // true\n!error // error\n```\n\n[CEL by Example](https://celbyexample.com/logical-operators/#not)",
 		},
 
 		// Comparison operators
@@ -100,37 +100,37 @@ func TestCELHover(t *testing.T) {
 			name:     "operator: ==",
 			line:     56,
 			char:     22,
-			expected: "**Operator**: `==`\n\ncompare two values of the same type for equality\n\n**Overloads**:\n- `<A> == <A> -> bool`\n\n[CEL by Example](https://celbyexample.com/comparison/#equality)",
+			expected: "**Operator**: `==`\n\ncompare two values of the same type for equality\n\n**Overloads**:\n- `<A> == <A> -> bool`\n\n**Examples**:\n```cel\n1 == 1 // true\n'hello' == 'world' // false\nbytes('hello') == b'hello' // true\nduration('1h') == duration('60m') // true\ndyn(3.0) == 3 // true\n```\n\n[CEL by Example](https://celbyexample.com/comparison/#equality)",
 		},
 		{
 			name:     "operator: !=",
 			line:     61,
 			char:     22,
-			expected: "**Operator**: `!=`\n\ncompare two values of the same type for inequality\n\n**Overloads**:\n- `<A> != <A> -> bool`\n\n[CEL by Example](https://celbyexample.com/comparison/#equality)",
+			expected: "**Operator**: `!=`\n\ncompare two values of the same type for inequality\n\n**Overloads**:\n- `<A> != <A> -> bool`\n\n**Examples**:\n```cel\n1 != 2     // true\n\"a\" != \"a\" // false\n3.0 != 3.1 // true\n```\n\n[CEL by Example](https://celbyexample.com/comparison/#equality)",
 		},
 		{
 			name:     "operator: <",
 			line:     66,
 			char:     22,
-			expected: "**Operator**: `<`\n\ncompare two values and return true if the first value is\nless than the second\n\n**Overloads**:\n- `int < int -> bool`\n\n[CEL by Example](https://celbyexample.com/comparison/#ordering)",
+			expected: "**Operator**: `<`\n\ncompare two values and return true if the first value is\nless than the second\n\n**Overloads**:\n- `int < int -> bool`\n\n**Examples**:\n```cel\n-2 < 3 // true\n1 < 0 // false\n```\n\n[CEL by Example](https://celbyexample.com/comparison/#ordering)",
 		},
 		{
 			name:     "operator: >",
 			line:     71,
 			char:     22,
-			expected: "**Operator**: `>`\n\ncompare two values and return true if the first value is\ngreater than the second\n\n**Overloads**:\n- `int > int -> bool`\n\n[CEL by Example](https://celbyexample.com/comparison/#ordering)",
+			expected: "**Operator**: `>`\n\ncompare two values and return true if the first value is\ngreater than the second\n\n**Overloads**:\n- `int > int -> bool`\n\n**Examples**:\n```cel\n3 > -2 // true\n```\n\n[CEL by Example](https://celbyexample.com/comparison/#ordering)",
 		},
 		{
 			name:     "operator: <=",
 			line:     76,
 			char:     22,
-			expected: "**Operator**: `<=`\n\ncompare two values and return true if the first value is\nless than or equal to the second\n\n**Overloads**:\n- `int <= int -> bool`\n\n[CEL by Example](https://celbyexample.com/comparison/#ordering)",
+			expected: "**Operator**: `<=`\n\ncompare two values and return true if the first value is\nless than or equal to the second\n\n**Overloads**:\n- `int <= int -> bool`\n\n**Examples**:\n```cel\n-2 <= 3 // true\n```\n\n[CEL by Example](https://celbyexample.com/comparison/#ordering)",
 		},
 		{
 			name:     "operator: >=",
 			line:     81,
 			char:     22,
-			expected: "**Operator**: `>=`\n\ncompare two values and return true if the first value is\ngreater than or equal to the second\n\n**Overloads**:\n- `int >= int -> bool`\n\n[CEL by Example](https://celbyexample.com/comparison/#ordering)",
+			expected: "**Operator**: `>=`\n\ncompare two values and return true if the first value is\ngreater than or equal to the second\n\n**Overloads**:\n- `int >= int -> bool`\n\n**Examples**:\n```cel\n3 >= -2 // true\n```\n\n[CEL by Example](https://celbyexample.com/comparison/#ordering)",
 		},
 
 		// Arithmetic operators
@@ -138,31 +138,31 @@ func TestCELHover(t *testing.T) {
 			name:     "operator: +",
 			line:     87,
 			char:     22,
-			expected: "**Operator**: `+`\n\nadds two numeric values or concatenates two strings, bytes,\nor lists.\n\n**Overloads**:\n- `int + int -> int`\n\n[CEL by Example](https://celbyexample.com/arithmetic/)",
+			expected: "**Operator**: `+`\n\nadds two numeric values or concatenates two strings, bytes,\nor lists.\n\n**Overloads**:\n- `int + int -> int`\n\n**Examples**:\n```cel\n1 + 2 // 3\n```\n\n[CEL by Example](https://celbyexample.com/arithmetic/)",
 		},
 		{
 			name:     "operator: -",
 			line:     92,
 			char:     22,
-			expected: "**Operator**: `-`\n\nsubtract two numbers, or two time-related values\n\n**Overloads**:\n- `int - int -> int`\n\n[CEL by Example](https://celbyexample.com/arithmetic/)",
+			expected: "**Operator**: `-`\n\nsubtract two numbers, or two time-related values\n\n**Overloads**:\n- `int - int -> int`\n\n**Examples**:\n```cel\n5 - 3 // 2\n```\n\n[CEL by Example](https://celbyexample.com/arithmetic/)",
 		},
 		{
 			name:     "operator: *",
 			line:     97,
 			char:     22,
-			expected: "**Operator**: `*`\n\nmultiply two numbers\n\n**Overloads**:\n- `int * int -> int`\n\n[CEL by Example](https://celbyexample.com/arithmetic/)",
+			expected: "**Operator**: `*`\n\nmultiply two numbers\n\n**Overloads**:\n- `int * int -> int`\n\n**Examples**:\n```cel\n-2 * 6 // -12\n```\n\n[CEL by Example](https://celbyexample.com/arithmetic/)",
 		},
 		{
 			name:     "operator: /",
 			line:     102,
 			char:     22,
-			expected: "**Operator**: `/`\n\ndivide two numbers\n\n**Overloads**:\n- `int / int -> int`\n\n[CEL by Example](https://celbyexample.com/arithmetic/)",
+			expected: "**Operator**: `/`\n\ndivide two numbers\n\n**Overloads**:\n- `int / int -> int`\n\n**Examples**:\n```cel\n10 / 2 // 5\n```\n\n[CEL by Example](https://celbyexample.com/arithmetic/)",
 		},
 		{
 			name:     "operator: %",
 			line:     107,
 			char:     22,
-			expected: "**Operator**: `%`\n\ncompute the modulus of one integer into another\n\n**Overloads**:\n- `int % int -> int`\n\n[CEL by Example](https://celbyexample.com/arithmetic/)",
+			expected: "**Operator**: `%`\n\ncompute the modulus of one integer into another\n\n**Overloads**:\n- `int % int -> int`\n\n**Examples**:\n```cel\n3 % 2 // 1\n```\n\n[CEL by Example](https://celbyexample.com/arithmetic/)",
 		},
 
 		// String functions (upstream docs)
@@ -188,7 +188,7 @@ func TestCELHover(t *testing.T) {
 			name:     "function: matches",
 			line:     128,
 			char:     23,
-			expected: "`matches`\n\ntest whether a string matches an RE2 regular expression\n\n**Overloads**:\n- `string.matches(string) -> bool`\n\n[CEL by Example](https://celbyexample.com/strings/#regular-expressions)",
+			expected: "`matches`\n\ntest whether a string matches an RE2 regular expression\n\n**Overloads**:\n- `string.matches(string) -> bool`\n\n**Examples**:\n```cel\n'123-456'.matches('^[0-9]+(-[0-9]+)?$') // true\n'hello'.matches('^h.*o$') // true\n```\n\n[CEL by Example](https://celbyexample.com/strings/#regular-expressions)",
 		},
 
 		// Collection functions (upstream docs)
@@ -196,13 +196,13 @@ func TestCELHover(t *testing.T) {
 			name:     "function: size",
 			line:     134,
 			char:     23,
-			expected: "`size`\n\ncompute the size of a list or map, the number of characters in a string,\nor the number of bytes in a sequence\n\n**Overloads**:\n- `list(<A>).size() -> int`\n\n[CEL by Example](https://celbyexample.com/strings/#size)",
+			expected: "`size`\n\ncompute the size of a list or map, the number of characters in a string,\nor the number of bytes in a sequence\n\n**Overloads**:\n- `list(<A>).size() -> int`\n\n**Examples**:\n```cel\n[1, 2, 3].size() // 3\n```\n\n[CEL by Example](https://celbyexample.com/strings/#size)",
 		},
 		{
 			name:     "operator: in",
 			line:     139,
 			char:     26,
-			expected: "**Operator**: `in`\n\ntest whether a value exists in a list, or a key exists in a map\n\n**Overloads**:\n- `<A> in list(<A>) -> bool`\n\n[CEL by Example](https://celbyexample.com/collections/#membership-and-access)",
+			expected: "**Operator**: `in`\n\ntest whether a value exists in a list, or a key exists in a map\n\n**Overloads**:\n- `<A> in list(<A>) -> bool`\n\n**Examples**:\n```cel\n2 in [1, 2, 3] // true\n\"a\" in [\"b\", \"c\"] // false\n```\n\n[CEL by Example](https://celbyexample.com/collections/#membership-and-access)",
 		},
 
 		// Type conversion functions (upstream docs)
@@ -210,55 +210,55 @@ func TestCELHover(t *testing.T) {
 			name:     "function: int",
 			line:     145,
 			char:     17,
-			expected: "`int`\n\nconvert a value to an int\n\n**Overloads**:\n- `int(string) -> int`\n\n[CEL by Example](https://celbyexample.com/type-conversions/#numeric-conversions)",
+			expected: "`int`\n\nconvert a value to an int\n\n**Overloads**:\n- `int(string) -> int`\n\n**Examples**:\n```cel\nint('123') // 123\nint('-456') // -456\n```\n\n[CEL by Example](https://celbyexample.com/type-conversions/#numeric-conversions)",
 		},
 		{
 			name:     "function: uint",
 			line:     150,
 			char:     17,
-			expected: "`uint`\n\nconvert a value to a uint\n\n**Overloads**:\n- `uint(string) -> uint`\n\n[CEL by Example](https://celbyexample.com/type-conversions/#numeric-conversions)",
+			expected: "`uint`\n\nconvert a value to a uint\n\n**Overloads**:\n- `uint(string) -> uint`\n\n**Examples**:\n```cel\nuint('123') // 123u\n```\n\n[CEL by Example](https://celbyexample.com/type-conversions/#numeric-conversions)",
 		},
 		{
 			name:     "function: double",
 			line:     155,
 			char:     17,
-			expected: "`double`\n\nconvert a value to a double\n\n**Overloads**:\n- `double(int) -> double`\n\n[CEL by Example](https://celbyexample.com/type-conversions/#numeric-conversions)",
+			expected: "`double`\n\nconvert a value to a double\n\n**Overloads**:\n- `double(int) -> double`\n\n**Examples**:\n```cel\ndouble(123) // 123.0\n```\n\n[CEL by Example](https://celbyexample.com/type-conversions/#numeric-conversions)",
 		},
 		{
 			name:     "function: string",
 			line:     160,
 			char:     17,
-			expected: "`string`\n\nconvert a value to a string\n\n**Overloads**:\n- `string(int) -> string`\n\n[CEL by Example](https://celbyexample.com/type-conversions/#string-conversions)",
+			expected: "`string`\n\nconvert a value to a string\n\n**Overloads**:\n- `string(int) -> string`\n\n**Examples**:\n```cel\nstring(-123) // '-123'\n```\n\n[CEL by Example](https://celbyexample.com/type-conversions/#string-conversions)",
 		},
 		{
 			name:     "function: bytes",
 			line:     165,
 			char:     17,
-			expected: "`bytes`\n\nconvert a value to bytes\n\n**Overloads**:\n- `bytes(string) -> bytes`\n\n[CEL by Example](https://celbyexample.com/type-conversions/#bytes-conversions)",
+			expected: "`bytes`\n\nconvert a value to bytes\n\n**Overloads**:\n- `bytes(string) -> bytes`\n\n**Examples**:\n```cel\nbytes('hello') // b'hello'\n```\n\n[CEL by Example](https://celbyexample.com/type-conversions/#bytes-conversions)",
 		},
 		{
 			name:     "function: timestamp",
 			line:     170,
 			char:     17,
-			expected: "`timestamp`\n\nconvert a value to a google.protobuf.Timestamp\n\n**Overloads**:\n- `timestamp(string) -> google.protobuf.Timestamp`\n\n[CEL by Example](https://celbyexample.com/type-conversions/#time-conversions)",
+			expected: "`timestamp`\n\nconvert a value to a google.protobuf.Timestamp\n\n**Overloads**:\n- `timestamp(string) -> google.protobuf.Timestamp`\n\n**Examples**:\n```cel\ntimestamp('2025-01-01T12:34:56Z') // timestamp('2025-01-01T12:34:56Z')\n```\n\n[CEL by Example](https://celbyexample.com/type-conversions/#time-conversions)",
 		},
 		{
 			name:     "function: duration",
 			line:     175,
 			char:     17,
-			expected: "`duration`\n\nconvert a value to a google.protobuf.Duration\n\n**Overloads**:\n- `duration(string) -> google.protobuf.Duration`\n\n[CEL by Example](https://celbyexample.com/type-conversions/#time-conversions)",
+			expected: "`duration`\n\nconvert a value to a google.protobuf.Duration\n\n**Overloads**:\n- `duration(string) -> google.protobuf.Duration`\n\n**Examples**:\n```cel\nduration('1h2m3s') // duration('3723s')\n```\n\n[CEL by Example](https://celbyexample.com/type-conversions/#time-conversions)",
 		},
 		{
 			name:     "function: type",
 			line:     180,
 			char:     17,
-			expected: "`type`\n\nconvert a value to its type identifier\n\n**Overloads**:\n- `type(<A>) -> type`",
+			expected: "`type`\n\nconvert a value to its type identifier\n\n**Overloads**:\n- `type(<A>) -> type`\n\n**Examples**:\n```cel\ntype(1) // int\ntype('hello') // string\ntype(int) // type\ntype(type) // type\n```",
 		},
 		{
 			name:     "function: dyn",
 			line:     185,
 			char:     17,
-			expected: "`dyn`\n\nindicate that the type is dynamic for type-checking purposes\n\n**Overloads**:\n- `dyn(<A>) -> dyn`\n\n[CEL by Example](https://celbyexample.com/type-conversions/#dynamic-type)",
+			expected: "`dyn`\n\nindicate that the type is dynamic for type-checking purposes\n\n**Overloads**:\n- `dyn(<A>) -> dyn`\n\n**Examples**:\n```cel\ndyn(1) // 1\n```\n\n[CEL by Example](https://celbyexample.com/type-conversions/#dynamic-type)",
 		},
 
 		// Timestamp functions (upstream docs)
@@ -266,43 +266,43 @@ func TestCELHover(t *testing.T) {
 			name:     "function: getFullYear",
 			line:     191,
 			char:     23,
-			expected: "`getFullYear`\n\nget the 0-based full year from a timestamp, UTC unless an IANA timezone is specified.\n\n**Overloads**:\n- `google.protobuf.Timestamp.getFullYear() -> int`\n\n[CEL by Example](https://celbyexample.com/time/#timestamp-components)",
+			expected: "`getFullYear`\n\nget the 0-based full year from a timestamp, UTC unless an IANA timezone is specified.\n\n**Overloads**:\n- `google.protobuf.Timestamp.getFullYear() -> int`\n\n**Examples**:\n```cel\ntimestamp('2023-07-14T10:30:45.123Z').getFullYear() // 2023\n```\n\n[CEL by Example](https://celbyexample.com/time/#timestamp-components)",
 		},
 		{
 			name:     "function: getMonth",
 			line:     196,
 			char:     23,
-			expected: "`getMonth`\n\nget the 0-based month from a timestamp, UTC unless an IANA timezone is specified.\n\n**Overloads**:\n- `google.protobuf.Timestamp.getMonth() -> int`\n\n[CEL by Example](https://celbyexample.com/time/#timestamp-components)",
+			expected: "`getMonth`\n\nget the 0-based month from a timestamp, UTC unless an IANA timezone is specified.\n\n**Overloads**:\n- `google.protobuf.Timestamp.getMonth() -> int`\n\n**Examples**:\n```cel\ntimestamp('2023-07-14T10:30:45.123Z').getMonth() // 6\n```\n\n[CEL by Example](https://celbyexample.com/time/#timestamp-components)",
 		},
 		{
 			name:     "function: getDate",
 			line:     201,
 			char:     23,
-			expected: "`getDate`\n\nget the 1-based day of the month from a timestamp, UTC unless an IANA timezone is specified.\n\n**Overloads**:\n- `google.protobuf.Timestamp.getDate() -> int`\n\n[CEL by Example](https://celbyexample.com/time/#timestamp-components)",
+			expected: "`getDate`\n\nget the 1-based day of the month from a timestamp, UTC unless an IANA timezone is specified.\n\n**Overloads**:\n- `google.protobuf.Timestamp.getDate() -> int`\n\n**Examples**:\n```cel\ntimestamp('2023-07-14T10:30:45.123Z').getDate() // 14\n```\n\n[CEL by Example](https://celbyexample.com/time/#timestamp-components)",
 		},
 		{
 			name:     "function: getHours",
 			line:     206,
 			char:     23,
-			expected: "`getHours`\n\nget the hours portion from a timestamp, or convert a duration to hours\n\n**Overloads**:\n- `google.protobuf.Timestamp.getHours() -> int`\n\n[CEL by Example](https://celbyexample.com/time/#timestamp-components)",
+			expected: "`getHours`\n\nget the hours portion from a timestamp, or convert a duration to hours\n\n**Overloads**:\n- `google.protobuf.Timestamp.getHours() -> int`\n\n**Examples**:\n```cel\ntimestamp('2023-07-14T10:30:45.123Z').getHours() // 10\n```\n\n[CEL by Example](https://celbyexample.com/time/#timestamp-components)",
 		},
 		{
 			name:     "function: getMinutes",
 			line:     211,
 			char:     23,
-			expected: "`getMinutes`\n\nget the minutes portion from a timestamp, or convert a duration to minutes\n\n**Overloads**:\n- `google.protobuf.Timestamp.getMinutes() -> int`\n\n[CEL by Example](https://celbyexample.com/time/#timestamp-components)",
+			expected: "`getMinutes`\n\nget the minutes portion from a timestamp, or convert a duration to minutes\n\n**Overloads**:\n- `google.protobuf.Timestamp.getMinutes() -> int`\n\n**Examples**:\n```cel\ntimestamp('2023-07-14T10:30:45.123Z').getMinutes() // 30\n```\n\n[CEL by Example](https://celbyexample.com/time/#timestamp-components)",
 		},
 		{
 			name:     "function: getSeconds",
 			line:     216,
 			char:     23,
-			expected: "`getSeconds`\n\nget the seconds portion from a timestamp, or convert a duration to seconds\n\n**Overloads**:\n- `google.protobuf.Timestamp.getSeconds() -> int`\n\n[CEL by Example](https://celbyexample.com/time/#timestamp-components)",
+			expected: "`getSeconds`\n\nget the seconds portion from a timestamp, or convert a duration to seconds\n\n**Overloads**:\n- `google.protobuf.Timestamp.getSeconds() -> int`\n\n**Examples**:\n```cel\ntimestamp('2023-07-14T10:30:45.123Z').getSeconds() // 45\n```\n\n[CEL by Example](https://celbyexample.com/time/#timestamp-components)",
 		},
 		{
 			name:     "function: getDayOfWeek",
 			line:     221,
 			char:     23,
-			expected: "`getDayOfWeek`\n\nget the 0-based day of the week from a timestamp, UTC unless an IANA timezone is specified.\n\n**Overloads**:\n- `google.protobuf.Timestamp.getDayOfWeek() -> int`\n\n[CEL by Example](https://celbyexample.com/time/#timestamp-components)",
+			expected: "`getDayOfWeek`\n\nget the 0-based day of the week from a timestamp, UTC unless an IANA timezone is specified.\n\n**Overloads**:\n- `google.protobuf.Timestamp.getDayOfWeek() -> int`\n\n**Examples**:\n```cel\ntimestamp('2023-07-14T10:30:45.123Z').getDayOfWeek() // 5\n```\n\n[CEL by Example](https://celbyexample.com/time/#timestamp-components)",
 		},
 
 		// Duration functions (upstream docs)
@@ -310,7 +310,7 @@ func TestCELHover(t *testing.T) {
 			name:     "function: duration.getSeconds",
 			line:     227,
 			char:     23,
-			expected: "`getSeconds`\n\nget the seconds portion from a timestamp, or convert a duration to seconds\n\n**Overloads**:\n- `google.protobuf.Duration.getSeconds() -> int`\n\n[CEL by Example](https://celbyexample.com/time/#timestamp-components)",
+			expected: "`getSeconds`\n\nget the seconds portion from a timestamp, or convert a duration to seconds\n\n**Overloads**:\n- `google.protobuf.Duration.getSeconds() -> int`\n\n**Examples**:\n```cel\nduration('3723.456s').getSeconds() // 3723\n```\n\n[CEL by Example](https://celbyexample.com/time/#timestamp-components)",
 		},
 
 		// Macros (upstream docs with examples)
@@ -442,7 +442,7 @@ func TestCELHover(t *testing.T) {
 			name:     "operator: ?",
 			line:     34,
 			char:     22,
-			expected: "**Operator**: `?`\n\nThe ternary operator tests a boolean predicate and returns the left-hand side (truthy) expression if true, or the right-hand side (falsy) expression if false\n\n**Overloads**:\n- `bool ? <T> : <T> -> <T>`\n\n[CEL by Example](https://celbyexample.com/ternary/)",
+			expected: "**Operator**: `?`\n\nThe ternary operator tests a boolean predicate and returns the left-hand side (truthy) expression if true, or the right-hand side (falsy) expression if false\n\n**Overloads**:\n- `bool ? <T> : <T> -> <T>`\n\n**Examples**:\n```cel\n'hello'.contains('lo') ? 'hi' : 'bye' // 'hi'\n32 % 3 == 0 ? 'divisible' : 'not divisible' // 'not divisible'\n```\n\n[CEL by Example](https://celbyexample.com/ternary/)",
 		},
 
 		// Unicode: emoji are 2 UTF-16 code units but 1 rune each.
@@ -468,7 +468,7 @@ func TestCELHover(t *testing.T) {
 			name:     "unicode: == operator after emoji",
 			line:     334,
 			char:     24,
-			expected: "**Operator**: `==`\n\ncompare two values of the same type for equality\n\n**Overloads**:\n- `<A> == <A> -> bool`\n\n[CEL by Example](https://celbyexample.com/comparison/#equality)",
+			expected: "**Operator**: `==`\n\ncompare two values of the same type for equality\n\n**Overloads**:\n- `<A> == <A> -> bool`\n\n**Examples**:\n```cel\n1 == 1 // true\n'hello' == 'world' // false\nbytes('hello') == b'hello' // true\nduration('1h') == duration('60m') // true\ndyn(3.0) == 3 // true\n```\n\n[CEL by Example](https://celbyexample.com/comparison/#equality)",
 		},
 		{
 			name:     "unicode: this after emoji",
@@ -494,7 +494,7 @@ func TestCELHover(t *testing.T) {
 			name:     "unicode: == operator after CJK",
 			line:     342,
 			char:     22,
-			expected: "**Operator**: `==`\n\ncompare two values of the same type for equality\n\n**Overloads**:\n- `<A> == <A> -> bool`\n\n[CEL by Example](https://celbyexample.com/comparison/#equality)",
+			expected: "**Operator**: `==`\n\ncompare two values of the same type for equality\n\n**Overloads**:\n- `<A> == <A> -> bool`\n\n**Examples**:\n```cel\n1 == 1 // true\n'hello' == 'world' // false\nbytes('hello') == b'hello' // true\nduration('1h') == duration('60m') // true\ndyn(3.0) == 3 // true\n```\n\n[CEL by Example](https://celbyexample.com/comparison/#equality)",
 		},
 		{
 			name:     "unicode: this after CJK",
@@ -527,7 +527,7 @@ func TestCELHover(t *testing.T) {
 			name:     "unicode: == operator after mixed",
 			line:     349,
 			char:     23,
-			expected: "**Operator**: `==`\n\ncompare two values of the same type for equality\n\n**Overloads**:\n- `<A> == <A> -> bool`\n\n[CEL by Example](https://celbyexample.com/comparison/#equality)",
+			expected: "**Operator**: `==`\n\ncompare two values of the same type for equality\n\n**Overloads**:\n- `<A> == <A> -> bool`\n\n**Examples**:\n```cel\n1 == 1 // true\n'hello' == 'world' // false\nbytes('hello') == b'hello' // true\nduration('1h') == duration('60m') // true\ndyn(3.0) == 3 // true\n```\n\n[CEL by Example](https://celbyexample.com/comparison/#equality)",
 		},
 		{
 			name:     "unicode: this after mixed",
@@ -547,7 +547,7 @@ func TestCELHover(t *testing.T) {
 			name:     "multiline: && in second segment",
 			line:     357,
 			char:     18,
-			expected: "**Operator**: `&&`\n\nlogically AND two boolean values. Errors and unknown values\nare valid inputs and will not halt evaluation.\n\n**Overloads**:\n- `bool && bool -> bool`\n\n[CEL by Example](https://celbyexample.com/logical-operators/#and)",
+			expected: "**Operator**: `&&`\n\nlogically AND two boolean values. Errors and unknown values\nare valid inputs and will not halt evaluation.\n\n**Overloads**:\n- `bool && bool -> bool`\n\n**Examples**:\n```cel\ntrue && true   // true\ntrue && false  // false\nerror && true  // error\nerror && false // false\n```\n\n[CEL by Example](https://celbyexample.com/logical-operators/#and)",
 		},
 		{
 			name:     "multiline: this in second segment",
@@ -566,7 +566,7 @@ func TestCELHover(t *testing.T) {
 			name:     "escape: ? after proto \\n",
 			line:     366,
 			char:     23,
-			expected: "**Operator**: `?`\n\nThe ternary operator tests a boolean predicate and returns the left-hand side (truthy) expression if true, or the right-hand side (falsy) expression if false\n\n**Overloads**:\n- `bool ? <T> : <T> -> <T>`\n\n[CEL by Example](https://celbyexample.com/ternary/)",
+			expected: "**Operator**: `?`\n\nThe ternary operator tests a boolean predicate and returns the left-hand side (truthy) expression if true, or the right-hand side (falsy) expression if false\n\n**Overloads**:\n- `bool ? <T> : <T> -> <T>`\n\n**Examples**:\n```cel\n'hello'.contains('lo') ? 'hi' : 'bye' // 'hi'\n32 % 3 == 0 ? 'divisible' : 'not divisible' // 'not divisible'\n```\n\n[CEL by Example](https://celbyexample.com/ternary/)",
 		},
 
 		// Protovalidate special variable: now
@@ -618,7 +618,7 @@ func TestCELHover(t *testing.T) {
 			name:     "message-level: &&",
 			line:     400,
 			char:     33,
-			expected: "**Operator**: `&&`\n\nlogically AND two boolean values. Errors and unknown values\nare valid inputs and will not halt evaluation.\n\n**Overloads**:\n- `bool && bool -> bool`\n\n[CEL by Example](https://celbyexample.com/logical-operators/#and)",
+			expected: "**Operator**: `&&`\n\nlogically AND two boolean values. Errors and unknown values\nare valid inputs and will not halt evaluation.\n\n**Overloads**:\n- `bool && bool -> bool`\n\n**Examples**:\n```cel\ntrue && true   // true\ntrue && false  // false\nerror && true  // error\nerror && false // false\n```\n\n[CEL by Example](https://celbyexample.com/logical-operators/#and)",
 		},
 		{
 			// `this.name` in the message-level expression; hovering over `name` should
@@ -746,7 +746,7 @@ func TestCELHover(t *testing.T) {
 			char:     34,
 			start:    34,
 			end:      36,
-			expected: "**Operator**: `&&`\n\nlogically AND two boolean values. Errors and unknown values\nare valid inputs and will not halt evaluation.\n\n**Overloads**:\n- `bool && bool -> bool`\n\n[CEL by Example](https://celbyexample.com/logical-operators/#and)",
+			expected: "**Operator**: `&&`\n\nlogically AND two boolean values. Errors and unknown values\nare valid inputs and will not halt evaluation.\n\n**Overloads**:\n- `bool && bool -> bool`\n\n**Examples**:\n```cel\ntrue && true   // true\ntrue && false  // false\nerror && true  // error\nerror && false // false\n```\n\n[CEL by Example](https://celbyexample.com/logical-operators/#and)",
 		},
 		{
 			name:     "escapes: this after 2-byte literal",
@@ -762,7 +762,7 @@ func TestCELHover(t *testing.T) {
 			char:     42,
 			start:    42,
 			end:      44,
-			expected: "**Operator**: `!=`\n\ncompare two values of the same type for inequality\n\n**Overloads**:\n- `<A> != <A> -> bool`\n\n[CEL by Example](https://celbyexample.com/comparison/#equality)",
+			expected: "**Operator**: `!=`\n\ncompare two values of the same type for inequality\n\n**Overloads**:\n- `<A> != <A> -> bool`\n\n**Examples**:\n```cel\n1 != 2     // true\n\"a\" != \"a\" // false\n3.0 != 3.1 // true\n```\n\n[CEL by Example](https://celbyexample.com/comparison/#equality)",
 		},
 		{
 			name:     "escapes: 4-byte literal",
@@ -786,7 +786,7 @@ func TestCELHover(t *testing.T) {
 			char:     46,
 			start:    46,
 			end:      50,
-			expected: "`size`\n\ncompute the size of a list or map, the number of characters in a string,\nor the number of bytes in a sequence\n\n**Overloads**:\n- `string.size() -> int`\n\n[CEL by Example](https://celbyexample.com/strings/#size)",
+			expected: "`size`\n\ncompute the size of a list or map, the number of characters in a string,\nor the number of bytes in a sequence\n\n**Overloads**:\n- `string.size() -> int`\n\n**Examples**:\n```cel\n'hello'.size() // 5\n```\n\n[CEL by Example](https://celbyexample.com/strings/#size)",
 		},
 		{
 			name:     "escapes: before an invalid unicode escape",
@@ -860,7 +860,7 @@ func TestCELHover(t *testing.T) {
 			name:     "function: size unchecked",
 			line:     469,
 			char:     17,
-			expected: "`size`\n\ncompute the size of a list or map, the number of characters in a string,\nor the number of bytes in a sequence\n\n**Overloads**:\n- `size(bytes) -> int`\n- `bytes.size() -> int`\n- `size(list(<A>)) -> int`\n- `list(<A>).size() -> int`\n- `size(map(<A>, <B>)) -> int`\n- `map(<A>, <B>).size() -> int`\n- `size(string) -> int`\n- `string.size() -> int`\n\n[CEL by Example](https://celbyexample.com/strings/#size)",
+			expected: "`size`\n\ncompute the size of a list or map, the number of characters in a string,\nor the number of bytes in a sequence\n\n**Overloads**:\n- `size(bytes) -> int`\n- `bytes.size() -> int`\n- `size(list(<A>)) -> int`\n- `list(<A>).size() -> int`\n- `size(map(<A>, <B>)) -> int`\n- `map(<A>, <B>).size() -> int`\n- `size(string) -> int`\n- `string.size() -> int`\n\n**Examples**:\n```cel\nsize(b'123') // 3\n```\n```cel\nb'123'.size() // 3\n```\n```cel\nsize([1, 2, 3]) // 3\n```\n```cel\n[1, 2, 3].size() // 3\n```\n```cel\nsize({'a': 1, 'b': 2}) // 2\n```\n```cel\n{'a': 1, 'b': 2}.size() // 2\n```\n```cel\nsize('hello') // 5\n```\n```cel\n'hello'.size() // 5\n```\n\n[CEL by Example](https://celbyexample.com/strings/#size)",
 		},
 		{
 			name:     "variable: shadowed rule",
