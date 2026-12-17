@@ -49,7 +49,7 @@ const (
 	// in each scope.
 	EventScopeLong = `A webhook can only subscribe to event types that occur within its scope:
 
-  EVENT_TYPE_MODULE_COMMITS_PUSHED  any scope
+  EVENT_TYPE_MODULE_COMMITS_PUSHED  the BSR instance or an organization or a module
   EVENT_TYPE_MODULES_CREATED        the BSR instance or an organization
   EVENT_TYPE_ORGANIZATIONS_CREATED  the BSR instance`
 	// IDFlagUsageSuffix is appended to the usage of the --id flag.
@@ -77,7 +77,7 @@ func ParseWebhookEventTypes(webhookEventTypeStrings []string) ([]webhookv1.Event
 			return nil, err
 		}
 		if slices.Contains(webhookEventTypes, webhookEventType) {
-			continue
+			return nil, fmt.Errorf("duplicate webhook event type %q", webhookEventTypeString)
 		}
 		webhookEventTypes = append(webhookEventTypes, webhookEventType)
 	}

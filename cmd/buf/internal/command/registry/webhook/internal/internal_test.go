@@ -18,29 +18,19 @@ import (
 	"strings"
 	"testing"
 
-	webhookv1 "buf.build/gen/go/bufbuild/registry/protocolbuffers/go/buf/registry/webhook/v1"
 	"buf.build/go/app"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestParseWebhookEventTypesDeduplicates(t *testing.T) {
+func TestParseWebhookEventTypesDuplicate(t *testing.T) {
 	t.Parallel()
-	// Event types must be unique in requests.
-	webhookEventTypes, err := ParseWebhookEventTypes([]string{
+	_, err := ParseWebhookEventTypes([]string{
 		"EVENT_TYPE_MODULE_COMMITS_PUSHED",
 		"EVENT_TYPE_MODULES_CREATED",
 		"EVENT_TYPE_MODULE_COMMITS_PUSHED",
 	})
-	require.NoError(t, err)
-	assert.Equal(
-		t,
-		[]webhookv1.EventType{
-			webhookv1.EventType_EVENT_TYPE_MODULE_COMMITS_PUSHED,
-			webhookv1.EventType_EVENT_TYPE_MODULES_CREATED,
-		},
-		webhookEventTypes,
-	)
+	assert.ErrorContains(t, err, `duplicate webhook event type "EVENT_TYPE_MODULE_COMMITS_PUSHED"`)
 }
 
 func TestReadSigningSecretFile(t *testing.T) {
