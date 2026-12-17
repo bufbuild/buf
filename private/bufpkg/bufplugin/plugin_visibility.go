@@ -20,7 +20,7 @@ import (
 
 const (
 	// PluginVisibilityPublic says the Plugin is public on the registry.
-	PluginVisibilityPublic = iota + 1
+	PluginVisibilityPublic PluginVisibility = iota + 1
 	// PluginVisibilityPrivate says the Plugin is private on the registry.
 	PluginVisibilityPrivate
 )

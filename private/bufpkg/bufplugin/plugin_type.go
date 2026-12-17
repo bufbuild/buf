@@ -20,7 +20,7 @@ import (
 
 const (
 	// PluginTypeCheck says the Plugin is a check plugin.
-	PluginTypeCheck = iota + 1
+	PluginTypeCheck PluginType = iota + 1
 )
 
 var (
@@ -39,7 +39,7 @@ type PluginType int
 func ParsePluginType(s string) (PluginType, error) {
 	switch s {
 	case "check":
-		return PluginVisibilityPublic, nil
+		return PluginTypeCheck, nil
 	default:
 		return 0, fmt.Errorf("unknown PluginType: %q", s)
 	}
