@@ -154,7 +154,7 @@ func TestHover(t *testing.T) {
 			protoFile:        "testdata/document_link/wkt.proto",
 			line:             8, // Line with "google.protobuf.Timestamp created_at = 1;"
 			character:        9, // On "Timestamp" type
-			expectedContains: "https://buf.build/protocolbuffers/wellknowntypes/docs/main:google.protobuf#google.protobuf.Timestamp",
+			expectedContains: "\n\n[`google.protobuf.Timestamp` on the Buf Schema Registry](https://buf.build/protocolbuffers/wellknowntypes/docs/main:google.protobuf#google.protobuf.Timestamp)",
 		},
 		{
 			name:             "hover_on_wkt_duration",

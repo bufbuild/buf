@@ -714,7 +714,7 @@ func (s *symbol) getDocsFromComments() string {
 			}
 			if url != "" {
 				docs += fmt.Sprintf(
-					"\n[`%s` on the Buf Schema Registry](%s)\n",
+					"\n\n[`%s` on the Buf Schema Registry](%s)\n",
 					defFullName,
 					url,
 				)
