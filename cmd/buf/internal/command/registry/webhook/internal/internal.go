@@ -49,9 +49,9 @@ const (
 	// in each scope.
 	EventScopeLong = `A webhook can only subscribe to event types that occur within its scope:
 
-  EVENT_TYPE_MODULE_COMMITS_PUSHED  the BSR instance or an organization or a module
-  EVENT_TYPE_MODULES_CREATED        the BSR instance or an organization
-  EVENT_TYPE_ORGANIZATIONS_CREATED  the BSR instance`
+  module_commits_pushed  the BSR instance or an organization or a module
+  modules_created        the BSR instance or an organization
+  organizations_created  the BSR instance`
 	// IDFlagUsageSuffix is appended to the usage of the --id flag.
 	IDFlagUsageSuffix = "When set, only the remote of the scope is used"
 
@@ -68,7 +68,7 @@ func EventFlagUsage(prefix string) string {
 	)
 }
 
-// ParseWebhookEventTypes parses webhook event types from their enum value names.
+// ParseWebhookEventTypes parses webhook event types from their flag values.
 func ParseWebhookEventTypes(webhookEventTypeStrings []string) ([]webhookv1.EventType, error) {
 	webhookEventTypes := make([]webhookv1.EventType, 0, len(webhookEventTypeStrings))
 	for _, webhookEventTypeString := range webhookEventTypeStrings {

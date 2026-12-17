@@ -26,11 +26,11 @@ import (
 func TestParseWebhookEventTypesDuplicate(t *testing.T) {
 	t.Parallel()
 	_, err := ParseWebhookEventTypes([]string{
-		"EVENT_TYPE_MODULE_COMMITS_PUSHED",
-		"EVENT_TYPE_MODULES_CREATED",
-		"EVENT_TYPE_MODULE_COMMITS_PUSHED",
+		"module_commits_pushed",
+		"modules_created",
+		"module_commits_pushed",
 	})
-	assert.ErrorContains(t, err, `duplicate webhook event type "EVENT_TYPE_MODULE_COMMITS_PUSHED"`)
+	assert.ErrorContains(t, err, `duplicate webhook event type "module_commits_pushed"`)
 }
 
 func TestReadSigningSecretFile(t *testing.T) {

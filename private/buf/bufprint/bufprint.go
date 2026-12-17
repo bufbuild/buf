@@ -312,8 +312,12 @@ func NewUserEntity(user *ownerv1.User, remote string) Entity {
 // "registry/organization/module".
 func NewWebhookEntity(webhook *webhookv1.Webhook, scope string) Entity {
 	eventTypes := make([]string, 0, len(webhook.GetEventTypes()))
+	eventTypesText := make([]string, 0, len(webhook.GetEventTypes()))
 	for _, eventType := range webhook.GetEventTypes() {
 		eventTypes = append(eventTypes, eventType.String())
+		// Text output uses the same values as the --event flag, such as
+		// "module_commits_pushed".
+		eventTypesText = append(eventTypesText, strings.ToLower(strings.TrimPrefix(eventType.String(), "EVENT_TYPE_")))
 	}
 	return outputWebhook{
 		ID:                   webhook.GetId(),
@@ -321,7 +325,7 @@ func NewWebhookEntity(webhook *webhookv1.Webhook, scope string) Entity {
 		Scope:                scope,
 		URL:                  webhook.GetUrl(),
 		EventTypes:           eventTypes,
-		EventTypesText:       strings.Join(eventTypes, ","),
+		EventTypesText:       strings.Join(eventTypesText, ","),
 		HasSigningSecret:     webhook.GetHasSigningSecret(),
 		HasSigningSecretText: strconv.FormatBool(webhook.GetHasSigningSecret()),
 		CreateTime:           webhook.GetCreateTime().AsTime(),

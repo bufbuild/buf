@@ -24,6 +24,7 @@ import (
 	webhookv1 "buf.build/gen/go/bufbuild/registry/protocolbuffers/go/buf/registry/webhook/v1"
 	"github.com/bufbuild/buf/private/bufpkg/bufparse"
 	"github.com/bufbuild/buf/private/pkg/netext"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // ParseWebhookScope parses a webhook scope from a string in the form "registry",
@@ -112,32 +113,30 @@ func NewWebhookRef(
 	}
 }
 
-// ParseWebhookEventType parses a webhook event type from its enum value name,
-// such as "EVENT_TYPE_MODULE_COMMITS_PUSHED".
+// ParseWebhookEventType parses a webhook event type from its flag value, the
+// lowercase enum value name without the "EVENT_TYPE_" prefix, such as
+// "module_commits_pushed".
 //
 // Only event types that a webhook can subscribe to are accepted.
 func ParseWebhookEventType(webhookEventTypeString string) (webhookv1.EventType, error) {
-	value, ok := webhookv1.EventType_value[webhookEventTypeString]
-	if !ok {
-		return 0, fmt.Errorf(
-			"unknown webhook event type %q: must be one of %s",
-			webhookEventTypeString,
-			strings.Join(WebhookEventTypeStrings(), ", "),
-		)
+	enumValueDescriptors := webhookv1.EventType(0).Descriptor().Values()
+	for i := range enumValueDescriptors.Len() {
+		enumValueDescriptor := enumValueDescriptors.Get(i)
+		webhookEventType := webhookv1.EventType(enumValueDescriptor.Number())
+		if isSubscribableWebhookEventType(webhookEventType) &&
+			webhookEventTypeFlagValue(enumValueDescriptor) == webhookEventTypeString {
+			return webhookEventType, nil
+		}
 	}
-	webhookEventType := webhookv1.EventType(value)
-	if !isSubscribableWebhookEventType(webhookEventType) {
-		return 0, fmt.Errorf(
-			"webhook event type %q cannot be subscribed to: must be one of %s",
-			webhookEventTypeString,
-			strings.Join(WebhookEventTypeStrings(), ", "),
-		)
-	}
-	return webhookEventType, nil
+	return 0, fmt.Errorf(
+		"unknown webhook event type %q: must be one of %s",
+		webhookEventTypeString,
+		strings.Join(WebhookEventTypeStrings(), ", "),
+	)
 }
 
-// WebhookEventTypeStrings returns the enum value names of the webhook event
-// types that a webhook can subscribe to.
+// WebhookEventTypeStrings returns the flag values of the webhook event types
+// that a webhook can subscribe to.
 func WebhookEventTypeStrings() []string {
 	enumValueDescriptors := webhookv1.EventType(0).Descriptor().Values()
 	var webhookEventTypeStrings []string
@@ -146,7 +145,7 @@ func WebhookEventTypeStrings() []string {
 		if !isSubscribableWebhookEventType(webhookv1.EventType(enumValueDescriptor.Number())) {
 			continue
 		}
-		webhookEventTypeStrings = append(webhookEventTypeStrings, string(enumValueDescriptor.Name()))
+		webhookEventTypeStrings = append(webhookEventTypeStrings, webhookEventTypeFlagValue(enumValueDescriptor))
 	}
 	return webhookEventTypeStrings
 }
@@ -159,6 +158,10 @@ func newInvalidWebhookScopeError(webhookScopeString string, err error) error {
 		return fmt.Errorf(message+": %w", webhookScopeString, err)
 	}
 	return fmt.Errorf(message, webhookScopeString)
+}
+
+func webhookEventTypeFlagValue(enumValueDescriptor protoreflect.EnumValueDescriptor) string {
+	return strings.ToLower(strings.TrimPrefix(string(enumValueDescriptor.Name()), "EVENT_TYPE_"))
 }
 
 func isSubscribableWebhookEventType(webhookEventType webhookv1.EventType) bool {

@@ -32,6 +32,7 @@ import (
 	"github.com/bufbuild/buf/private/pkg/syserror"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 const (
@@ -179,21 +180,35 @@ func run(
 func parseWebhookScopeTypes(webhookScopeTypeStrings []string) ([]webhookv1.WebhookScopeType, error) {
 	webhookScopeTypes := make([]webhookv1.WebhookScopeType, 0, len(webhookScopeTypeStrings))
 	for _, webhookScopeTypeString := range webhookScopeTypeStrings {
-		value, ok := webhookv1.WebhookScopeType_value[webhookScopeTypeString]
-		if !ok || value == int32(webhookv1.WebhookScopeType_WEBHOOK_SCOPE_TYPE_UNSPECIFIED) {
-			return nil, fmt.Errorf(
-				"unknown webhook scope type %q: must be one of %s",
-				webhookScopeTypeString,
-				strings.Join(allWebhookScopeTypeStrings(), ", "),
-			)
+		webhookScopeType, err := parseWebhookScopeType(webhookScopeTypeString)
+		if err != nil {
+			return nil, err
 		}
-		webhookScopeType := webhookv1.WebhookScopeType(value)
 		if slices.Contains(webhookScopeTypes, webhookScopeType) {
 			continue
 		}
 		webhookScopeTypes = append(webhookScopeTypes, webhookScopeType)
 	}
 	return webhookScopeTypes, nil
+}
+
+// parseWebhookScopeType parses a webhook scope type from its flag value, the
+// lowercase enum value name without the "WEBHOOK_SCOPE_TYPE_" prefix, such as
+// "organization".
+func parseWebhookScopeType(webhookScopeTypeString string) (webhookv1.WebhookScopeType, error) {
+	enumValueDescriptors := webhookv1.WebhookScopeType(0).Descriptor().Values()
+	for i := range enumValueDescriptors.Len() {
+		enumValueDescriptor := enumValueDescriptors.Get(i)
+		if enumValueDescriptor.Number() != 0 &&
+			webhookScopeTypeFlagValue(enumValueDescriptor) == webhookScopeTypeString {
+			return webhookv1.WebhookScopeType(enumValueDescriptor.Number()), nil
+		}
+	}
+	return 0, fmt.Errorf(
+		"unknown webhook scope type %q: must be one of %s",
+		webhookScopeTypeString,
+		strings.Join(allWebhookScopeTypeStrings(), ", "),
+	)
 }
 
 func allWebhookScopeTypeStrings() []string {
@@ -204,9 +219,13 @@ func allWebhookScopeTypeStrings() []string {
 		if enumValueDescriptor.Number() == 0 {
 			continue
 		}
-		webhookScopeTypeStrings = append(webhookScopeTypeStrings, string(enumValueDescriptor.Name()))
+		webhookScopeTypeStrings = append(webhookScopeTypeStrings, webhookScopeTypeFlagValue(enumValueDescriptor))
 	}
 	return webhookScopeTypeStrings
+}
+
+func webhookScopeTypeFlagValue(enumValueDescriptor protoreflect.EnumValueDescriptor) string {
+	return strings.ToLower(strings.TrimPrefix(string(enumValueDescriptor.Name()), "WEBHOOK_SCOPE_TYPE_"))
 }
 
 func nextPageCommand(container appext.Container, flags *flags, nextPageToken string) string {

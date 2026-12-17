@@ -95,15 +95,22 @@ func TestNewWebhookNotFoundError(t *testing.T) {
 func TestParseWebhookEventType(t *testing.T) {
 	t.Parallel()
 
-	eventType, err := ParseWebhookEventType("EVENT_TYPE_MODULE_COMMITS_PUSHED")
+	eventType, err := ParseWebhookEventType("module_commits_pushed")
 	require.NoError(t, err)
 	assert.Equal(t, webhookv1.EventType_EVENT_TYPE_MODULE_COMMITS_PUSHED, eventType)
 
+	assert.Equal(
+		t,
+		[]string{"module_commits_pushed", "modules_created", "organizations_created"},
+		WebhookEventTypeStrings(),
+	)
+
 	for _, invalid := range []string{
 		"",
-		"EVENT_TYPE_UNSPECIFIED",
-		"EVENT_TYPE_PING",
+		"unspecified",
+		"ping",
 		"MODULE_COMMITS_PUSHED",
+		"EVENT_TYPE_MODULE_COMMITS_PUSHED",
 		"event_type_module_commits_pushed",
 	} {
 		_, err := ParseWebhookEventType(invalid)
