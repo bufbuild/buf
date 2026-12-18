@@ -47,7 +47,7 @@ func TestURIParse(t *testing.T) {
 			expected: "file:///home/user%40host/project/foo.proto",
 		},
 		{
-			name:     "windows-drive-letter-uppercased-and-colon-encoded",
+			name:     "windows-drive-letter-lowercased-and-colon-encoded",
 			input:    "file:///C:/Users/project/foo.proto",
 			expected: "file:///c%3A/Users/project/foo.proto",
 		},
