@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Speed up the `PROTOVALIDATE` lint rule's check of `example` values by compiling only the
+  rules of the field being checked, not every rule of its message.
 - Fix LSP hover and go-to-definition for fields of CEL comprehension variables and indexed
   elements, such as `city` in `this.all(address, address.city != '')` and `this[0].city`.
 - Fix LSP completion of CEL comprehension variables over a map's keys or a `map()` result, and
