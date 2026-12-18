@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Fix `buf format` failing when `diff` is not installed, such as on Windows. Diffs are now
+  computed in-process, and `buf format --diff` no longer prints timestamps in file headers.
 - Fix LSP hover and go-to-definition for fields of CEL comprehension variables and indexed
   elements, such as `city` in `this.all(address, address.city != '')` and `this[0].city`.
 - Fix LSP completion of CEL comprehension variables over a map's keys or a `map()` result, and
@@ -90,8 +92,6 @@
 - Fix intermittent concurrent map write crash when compiling Editions files.
 - Fix Edition 2024 handling of enum value features, `STRICT` default symbol visibility, and
   source locations of `export`/`local` types.
-- Fix `buf format` failing when `diff` is not installed, such as on Windows. Diffs are now
-  computed in-process, and `buf format --diff` no longer prints timestamps in file headers.
 
 ## [v1.73.0] - 2026-09-11
 

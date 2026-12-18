@@ -51,8 +51,7 @@ func Diff(
 	if !diffOptions.suppressCommands {
 		fmt.Fprintf(&buffer, "diff -u %s %s\n", filename1, filename2)
 	}
-	fmt.Fprintf(&buffer, "--- %s\n+++ %s\n", filename1, filename2)
-	buffer.Write(textdiff.Unified(b1, b2))
+	buffer.Write(textdiff.Unified(b1, b2, textdiff.UnifiedHeader(filename1, filename2)))
 	return buffer.Bytes()
 }
 

@@ -57,4 +57,12 @@ func TestDiff(t *testing.T) {
 			string(diff.Diff([]byte("a"), []byte("a\n"), "one/a.proto", "two/a.proto", diff.DiffWithSuppressCommands())),
 		)
 	})
+	t.Run("filename-with-space", func(t *testing.T) {
+		t.Parallel()
+		assert.Equal(
+			t,
+			"--- my file.proto.orig\t\n+++ my file.proto\t\n@@ -1 +1 @@\n-a\n+b\n",
+			string(diff.Diff([]byte("a\n"), []byte("b\n"), "my file.proto", "my file.proto", diff.DiffWithSuppressCommands())),
+		)
+	})
 }
