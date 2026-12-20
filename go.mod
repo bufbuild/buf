@@ -28,7 +28,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jdx/go-netrc v1.0.0
 	github.com/jhump/protoreflect/v2 v2.0.1
-	github.com/klauspost/compress v1.20.5
+	github.com/klauspost/compress v1.21.0
 	github.com/klauspost/pgzip v1.3.0
 	github.com/mattn/go-colorable v0.1.16
 	github.com/moby/moby/api v1.57.1
