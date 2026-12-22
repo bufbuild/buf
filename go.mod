@@ -19,7 +19,7 @@ require (
 	connectrpc.com/connect/v2 v2.1.0
 	connectrpc.com/grpcreflect/v2 v2.0.0
 	connectrpc.com/otelconnect v0.11.0
-	github.com/bufbuild/protocompile v0.14.2-0.20261211213419-020a6e5e1ae4
+	github.com/bufbuild/protocompile v0.14.2-0.20261217205245-a9543a16831d
 	github.com/bufbuild/protoplugin v0.0.0-20261123142728-952b4b12a941
 	github.com/cli/browser v1.3.0
 	github.com/gofrs/flock v0.13.2
