@@ -81,7 +81,7 @@ func TestCheckRequiredFeatures(t *testing.T) {
 
 	supportsNoFeatures := &pluginpb.CodeGeneratorResponse{}
 	supportsBoth := &pluginpb.CodeGeneratorResponse{
-		SupportedFeatures: proto.Uint64(uint64(
+		SupportedFeatures: new(uint64(
 			pluginpb.CodeGeneratorResponse_FEATURE_PROTO3_OPTIONAL |
 				pluginpb.CodeGeneratorResponse_FEATURE_SUPPORTS_EDITIONS,
 		)),
@@ -89,15 +89,15 @@ func TestCheckRequiredFeatures(t *testing.T) {
 		MaximumEdition: (*int32)(descriptorpb.Edition_EDITION_2024.Enum()),
 	}
 	supportsEditionsButOutOfRange := &pluginpb.CodeGeneratorResponse{
-		SupportedFeatures: proto.Uint64(uint64(pluginpb.CodeGeneratorResponse_FEATURE_SUPPORTS_EDITIONS)),
+		SupportedFeatures: new(uint64(pluginpb.CodeGeneratorResponse_FEATURE_SUPPORTS_EDITIONS)),
 		MinimumEdition:    (*int32)(descriptorpb.Edition_EDITION_2024.Enum()),
 		MaximumEdition:    (*int32)(descriptorpb.Edition_EDITION_MAX.Enum()),
 	}
 	supportsEditionsButNoRange := &pluginpb.CodeGeneratorResponse{
-		SupportedFeatures: proto.Uint64(uint64(pluginpb.CodeGeneratorResponse_FEATURE_SUPPORTS_EDITIONS)),
+		SupportedFeatures: new(uint64(pluginpb.CodeGeneratorResponse_FEATURE_SUPPORTS_EDITIONS)),
 	}
 	supportsEditionsButMalformedRange := &pluginpb.CodeGeneratorResponse{
-		SupportedFeatures: proto.Uint64(uint64(pluginpb.CodeGeneratorResponse_FEATURE_SUPPORTS_EDITIONS)),
+		SupportedFeatures: new(uint64(pluginpb.CodeGeneratorResponse_FEATURE_SUPPORTS_EDITIONS)),
 		MinimumEdition:    (*int32)(descriptorpb.Edition_EDITION_2024.Enum()),
 		MaximumEdition:    (*int32)(descriptorpb.Edition_EDITION_2023.Enum()),
 	}
@@ -183,7 +183,7 @@ func testCheckRequiredFeatures(
 			{
 				SupportedFeatures: proto.Uint64(math.MaxUint), // all features enabled
 				MinimumEdition:    proto.Int32(0),
-				MaximumEdition:    proto.Int32(int32(descriptorpb.Edition_EDITION_MAX)),
+				MaximumEdition:    new(int32(descriptorpb.Edition_EDITION_MAX)),
 			},
 		},
 		[]bufconfig.GeneratePluginConfig{
