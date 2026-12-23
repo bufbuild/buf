@@ -1,0 +1,8 @@
+version: v2
+lint:
+  ignore:
+    - .
+  disallow_comment_ignores: true
+breaking:
+  ignore:
+    - .

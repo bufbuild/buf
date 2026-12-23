@@ -1,0 +1,21 @@
+version: v2
+modules:
+  - path: disabled
+    lint:
+      ignore:
+        - disabled
+      disallow_comment_ignores: true
+    breaking:
+      ignore:
+        - disabled
+  - path: enabled
+    lint:
+      except:
+        - FIELD_NOT_REQUIRED
+        - PACKAGE_NO_IMPORT_CYCLE
+      disallow_comment_ignores: true
+    breaking:
+      except:
+        - ENUM_VALUE_SAME_JSON_NAME
+        - EXTENSION_NO_DELETE
+        - FIELD_SAME_DEFAULT

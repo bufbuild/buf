@@ -1,0 +1,10 @@
+version: v2
+modules:
+  - path: proto
+lint:
+  ignore:
+    - proto
+  disallow_comment_ignores: true
+breaking:
+  ignore:
+    - proto
