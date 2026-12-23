@@ -44,8 +44,8 @@ github.com/bmatcuk/doublestar/v4 v4.10.0 h1:zU9WiOla1YA122oLM6i4EXvGW62DvKZVxIe6
 github.com/bmatcuk/doublestar/v4 v4.10.0/go.mod h1:xBQ8jztBU6kakFMg+8WGxn0c6z1fTSPVIjEY1Wr7jzc=
 github.com/brianvoe/gofakeit/v6 v6.28.0 h1:Xib46XXuQfmlLS2EXRuJpqcw8St6qSZz75OUo0tgAW4=
 github.com/brianvoe/gofakeit/v6 v6.28.0/go.mod h1:Xj58BMSnFqcn/fAQeSK+/PLtC5kSb7FJIq4JyGa8vEs=
-github.com/bufbuild/protocompile v0.14.2-0.20261211213419-020a6e5e1ae4 h1:tMeRfQ8b46U+BnvBQ/tyqUbHU1KF9k2TM+EGoJZZgfg=
-github.com/bufbuild/protocompile v0.14.2-0.20261211213419-020a6e5e1ae4/go.mod h1:KagUFAn+AikWPhSRC6QO4xzjGezm7I/Go5iahKYipQk=
+github.com/bufbuild/protocompile v0.14.2-0.20261217205245-a9543a16831d h1:dXG2Rz4NarOvcz643S6jT8J9JwT00AvHBQg2apEQzJ4=
+github.com/bufbuild/protocompile v0.14.2-0.20261217205245-a9543a16831d/go.mod h1:KagUFAn+AikWPhSRC6QO4xzjGezm7I/Go5iahKYipQk=
 github.com/bufbuild/protoplugin v0.0.0-20261123142728-952b4b12a941 h1:24ue9PncyN7R5MAniQON6ZtVHWTRlwPqwJvSIYHfCjY=
 github.com/bufbuild/protoplugin v0.0.0-20261123142728-952b4b12a941/go.mod h1:c5D8gWRIZ2HLWO3gXYTtUfw/hbJyD8xikv2ooPxnklQ=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
