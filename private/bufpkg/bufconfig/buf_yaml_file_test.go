@@ -506,6 +506,41 @@ policies:
 `,
 	)
 }
+func TestReadWriteBufYAMLFileDisabledCheckSurvivesRoundtrip(t *testing.T) {
+	t.Parallel()
+
+	for _, version := range []string{"v1beta1", "v1", "v2"} {
+		data := "version: " + version + `
+lint:
+  ignore:
+    - .
+breaking:
+  ignore:
+    - .
+`
+		testReadWriteBufYAMLFileRoundTrip(t, data, data)
+	}
+
+	// Only one of the modules is disabled.
+	data := `version: v2
+modules:
+  - path: bar
+    lint:
+      use:
+        - BASIC
+    breaking:
+      use:
+        - WIRE
+  - path: foo
+    lint:
+      ignore:
+        - foo
+    breaking:
+      ignore:
+        - foo
+`
+	testReadWriteBufYAMLFileRoundTrip(t, data, data)
+}
 
 func TestBufYAMLFileLintDisabled(t *testing.T) {
 	t.Parallel()

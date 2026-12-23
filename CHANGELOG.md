@@ -7,6 +7,8 @@
 - Fix LSP completion of CEL comprehension variables over a map's keys or a `map()` result, and
   of the proto fields `seconds` and `nanos` on a CEL timestamp, which it offered.
 - Fix `buf lsp serve` not exiting on the LSP `exit` notification when the client keeps stdin open.
+- Fix `buf config migrate` re-enabling lint and breaking checks that were disabled by ignoring the
+  module directory, such as with `ignore: [.]`.
 
 ## [v1.76.0] - 2026-12-03
 

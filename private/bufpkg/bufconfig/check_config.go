@@ -142,6 +142,13 @@ func NewEnabledCheckConfigForUseIDsAndCategories(
 	)
 }
 
+// NewDisabledCheckConfig returns a new disabled CheckConfig.
+//
+// See [CheckConfig.Disabled] for when a check config is disabled.
+func NewDisabledCheckConfig(fileVersion FileVersion) CheckConfig {
+	return newDisabledCheckConfig(fileVersion)
+}
+
 // *** PRIVATE ***
 
 type checkConfig struct {

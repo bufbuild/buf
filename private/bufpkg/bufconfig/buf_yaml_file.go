@@ -1215,6 +1215,18 @@ func getRelPathsForLintOrBreakingExternalPaths(
 	return relPaths, nil
 }
 
+func getExternalIgnoreForCheckConfig(checkConfig CheckConfig, moduleDirPath string) []string {
+	if checkConfig.Disabled() {
+		return []string{moduleDirPath}
+	}
+	return xslices.Map(
+		checkConfig.IgnorePaths(),
+		func(importPath string) string {
+			return normalpath.Join(moduleDirPath, importPath)
+		},
+	)
+}
+
 func getExternalLintV1Beta1V1ForLintConfig(lintConfig LintConfig, moduleDirPath string) externalBufYAMLFileLintV1Beta1V1 {
 	joinDirPath := func(importPath string) string {
 		return normalpath.Join(moduleDirPath, importPath)
@@ -1223,7 +1235,7 @@ func getExternalLintV1Beta1V1ForLintConfig(lintConfig LintConfig, moduleDirPath 
 	// All already sorted.
 	externalLint.Use = lintConfig.UseIDsAndCategories()
 	externalLint.Except = lintConfig.ExceptIDsAndCategories()
-	externalLint.Ignore = xslices.Map(lintConfig.IgnorePaths(), joinDirPath)
+	externalLint.Ignore = getExternalIgnoreForCheckConfig(lintConfig, moduleDirPath)
 	externalLint.IgnoreOnly = make(map[string][]string, len(lintConfig.IgnoreIDOrCategoryToPaths()))
 	for idOrCategory, importPaths := range lintConfig.IgnoreIDOrCategoryToPaths() {
 		externalLint.IgnoreOnly[idOrCategory] = xslices.Map(importPaths, joinDirPath)
@@ -1246,7 +1258,7 @@ func getExternalLintV2ForLintConfig(lintConfig LintConfig, moduleDirPath string)
 	// All already sorted.
 	externalLint.Use = lintConfig.UseIDsAndCategories()
 	externalLint.Except = lintConfig.ExceptIDsAndCategories()
-	externalLint.Ignore = xslices.Map(lintConfig.IgnorePaths(), joinDirPath)
+	externalLint.Ignore = getExternalIgnoreForCheckConfig(lintConfig, moduleDirPath)
 	externalLint.IgnoreOnly = make(map[string][]string, len(lintConfig.IgnoreIDOrCategoryToPaths()))
 	for idOrCategory, importPaths := range lintConfig.IgnoreIDOrCategoryToPaths() {
 		externalLint.IgnoreOnly[idOrCategory] = xslices.Map(importPaths, joinDirPath)
@@ -1269,7 +1281,7 @@ func getExternalBreakingForBreakingConfig(breakingConfig BreakingConfig, moduleD
 	// All already sorted.
 	externalBreaking.Use = breakingConfig.UseIDsAndCategories()
 	externalBreaking.Except = breakingConfig.ExceptIDsAndCategories()
-	externalBreaking.Ignore = xslices.Map(breakingConfig.IgnorePaths(), joinDirPath)
+	externalBreaking.Ignore = getExternalIgnoreForCheckConfig(breakingConfig, moduleDirPath)
 	externalBreaking.IgnoreOnly = make(map[string][]string, len(breakingConfig.IgnoreIDOrCategoryToPaths()))
 	for idOrCategory, importPaths := range breakingConfig.IgnoreIDOrCategoryToPaths() {
 		externalBreaking.IgnoreOnly[idOrCategory] = xslices.Map(importPaths, joinDirPath)
