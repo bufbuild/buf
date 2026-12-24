@@ -15,7 +15,7 @@ require (
 	buf.build/go/protoyaml v0.8.0
 	buf.build/go/spdx v0.3.0
 	buf.build/go/standard v0.1.1-0.20261123142522-61705666d6b1
-	cel.dev/cel-go v0.33.4
+	cel.dev/cel-go v0.33.5
 	connectrpc.com/connect/v2 v2.1.0
 	connectrpc.com/grpcreflect/v2 v2.0.0
 	connectrpc.com/otelconnect v0.11.0
