@@ -28,7 +28,8 @@ $(CACHE_VERSIONS)/godoclint/godoclint-$(GODOCLINT_VERSION)-go$(GODOCLINT_GO_VERS
 	@rm -rf $(dir $@)
 	@mkdir -p $(dir $@)
 	$(eval GODOCLINT_TMP := $(shell mktemp -d))
-	cd $(GODOCLINT_TMP); \
+	$(call _assert_var,GODOCLINT_TMP)
+	cd $(GODOCLINT_TMP) && \
 		git clone https://github.com/bufbuild/godoc-lint && \
 		cd ./godoc-lint && \
 		git checkout $(GODOCLINT_VERSION) && \

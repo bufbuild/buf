@@ -7,8 +7,8 @@ $(call _assert_var,CACHE_VERSIONS)
 $(call _assert_var,CACHE_BIN)
 
 # Settable
-# https://github.com/aead/minisign 20240519 checked 20240524
-MINISIGN_VERSION ?= v0.3.0
+# https://codeberg.org/aead/minisign 20261206 checked 20261210
+MINISIGN_VERSION ?= v0.4.0
 
 MINISIGN := $(CACHE_BIN)/minisign
 

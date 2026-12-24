@@ -9,8 +9,8 @@ $(call _assert_var,CACHE_VERSIONS)
 $(call _assert_var,CACHE_BIN)
 
 # Settable
-# https://jqlang.github.io/jq/download 20250701 checked 20250808
-JQ_VERSION ?= 1.8.1
+# https://jqlang.github.io/jq/download 20260620 checked 20261210
+JQ_VERSION ?= 1.8.2
 
 ifeq ($(UNAME_OS),Darwin)
 JQ_OS := macos
@@ -30,9 +30,12 @@ $(CACHE_VERSIONS)/jq/jq-$(JQ_VERSION):
 	@rm -f $(JQ)
 	@rm -rf $(dir $@)
 	@mkdir -p $(dir $@)
-	curl -sSL \
-		https://github.com/jqlang/jq/releases/download/jq-$(JQ_VERSION)/jq-$(JQ_OS)-$(JQ_ARCH) \
-		-o $@
+	$(eval JQ_TMP := $(shell mktemp -d))
+	$(call _assert_var,JQ_TMP)
+	curl -fsSL -o $(JQ_TMP)/jq \
+		https://github.com/jqlang/jq/releases/download/jq-$(JQ_VERSION)/jq-$(JQ_OS)-$(JQ_ARCH)
+	mv $(JQ_TMP)/jq $@
+	@rm -rf $(JQ_TMP)
 	@chmod +x $@
 	@test -x $@
 	@touch $@
