@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Classify LSP document highlights, marking a symbol's declaration as a write and its references as
+  reads.
 - Fix LSP hover and go-to-definition for fields of CEL comprehension variables and indexed
   elements, such as `city` in `this.all(address, address.city != '')` and `this[0].city`.
 - Fix LSP completion of CEL comprehension variables over a map's keys or a `map()` result, and
