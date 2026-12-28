@@ -6,7 +6,7 @@ require (
 	buf.build/gen/go/bufbuild/bufplugin/protocolbuffers/go v1.36.12-20261002170247-538130002972.2
 	buf.build/gen/go/bufbuild/protodescriptor/protocolbuffers/go v1.36.12-20261012172039-ff528c23443f.2
 	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20261204210525-474a40234d2e.2
-	buf.build/gen/go/bufbuild/registry/connectrpc/go/v2 v2.1.0-20261130185104-c1d976dac25f.1
+	buf.build/gen/go/bufbuild/registry/connectrpc/go/v2 v2.2.0-20261130185104-c1d976dac25f.1
 	buf.build/gen/go/bufbuild/registry/protocolbuffers/go v1.36.12-20261130185104-c1d976dac25f.2
 	buf.build/go/app v0.3.0
 	buf.build/go/bufplugin v0.11.1
@@ -16,7 +16,7 @@ require (
 	buf.build/go/spdx v0.3.0
 	buf.build/go/standard v0.1.1-0.20261123142522-61705666d6b1
 	cel.dev/cel-go v0.33.5
-	connectrpc.com/connect/v2 v2.1.0
+	connectrpc.com/connect/v2 v2.2.0
 	connectrpc.com/grpcreflect/v2 v2.0.0
 	connectrpc.com/otelconnect v0.11.0
 	github.com/bufbuild/protocompile v0.14.2-0.20261217205245-a9543a16831d
@@ -33,7 +33,7 @@ require (
 	github.com/mattn/go-colorable v0.1.16
 	github.com/moby/moby/api v1.57.1
 	github.com/moby/moby/client v0.6.4
-	github.com/quic-go/quic-go v0.66.0
+	github.com/quic-go/quic-go v0.67.0
 	github.com/rs/cors v1.11.1
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
@@ -59,6 +59,7 @@ require (
 	github.com/Microsoft/go-winio v0.6.4 // indirect
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+	github.com/coder/websocket v1.8.17 // indirect
 	github.com/containerd/errdefs v1.0.0 // indirect
 	github.com/containerd/errdefs/pkg v0.3.0 // indirect
 	github.com/cpuguy83/go-md2man/v2 v2.0.7 // indirect
@@ -76,7 +77,7 @@ require (
 	github.com/moby/docker-image-spec v1.3.1 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
-	github.com/petermattis/goid v0.0.0-20261202000921-637b57f4e54c // indirect
+	github.com/petermattis/goid v0.0.0-20261227110605-a29de45ea577 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/russross/blackfriday/v2 v2.1.0 // indirect
@@ -88,11 +89,11 @@ require (
 	go.opentelemetry.io/otel/log v1.48.0 // indirect
 	go.opentelemetry.io/otel/metric v1.48.0 // indirect
 	go.opentelemetry.io/otel/trace v1.48.0 // indirect
-	golang.org/x/crypto v0.61.0 // indirect
-	golang.org/x/exp v0.0.0-20261211212107-2c960c75c82f // indirect
+	golang.org/x/crypto v0.62.0 // indirect
+	golang.org/x/exp v0.0.0-20261221221335-b60be12c2001 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
-	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
+	google.golang.org/genproto/googleapis/api v0.0.0-20261221170044-6871568f69e5 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261221170044-6871568f69e5 // indirect
 )
