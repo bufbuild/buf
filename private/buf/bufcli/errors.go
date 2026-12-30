@@ -66,6 +66,12 @@ func NewPolicyNameAlreadyExistsError(name string) error {
 	return fmt.Errorf("a policy named %q already exists", name)
 }
 
+// NewWebhookNameAlreadyExistsError informs the user that a webhook
+// with that name already exists within the scope.
+func NewWebhookNameAlreadyExistsError(name string, scope string) error {
+	return fmt.Errorf("a webhook named %q already exists in %q", name, scope)
+}
+
 // NewOrganizationNotFoundError informs the user that an organization with
 // that name does not exist.
 func NewOrganizationNotFoundError(name string) error {
@@ -110,6 +116,16 @@ func NewPluginNotFoundError(name string) error {
 // that name does not exist.
 func NewPolicyNotFoundError(name string) error {
 	return fmt.Errorf("a plugin named %q does not exist", name)
+}
+
+// NewWebhookNotFoundError informs the user that a webhook with that name
+// does not exist within the scope, or that a webhook with that id does not
+// exist. Exactly one of name and id is set.
+func NewWebhookNotFoundError(name string, id string, scope string) error {
+	if id != "" {
+		return fmt.Errorf("a webhook with id %q does not exist", id)
+	}
+	return fmt.Errorf("a webhook named %q does not exist in %q", name, scope)
 }
 
 // NewInvalidRemoteError informs the user that the given remote is invalid.
