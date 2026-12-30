@@ -217,7 +217,8 @@ func (s *symbol) References(includeDeclaration bool) []protocol.Location {
 
 // DocumentHighlights returns document highlights for the symbol within the current file.
 // This includes the definition (if in the same file) and all references in the same file.
-// All highlights use the [protocol.DocumentHighlightKindText] kind.
+// The definition uses the [protocol.DocumentHighlightKindWrite] kind and references use
+// the [protocol.DocumentHighlightKindRead] kind.
 func (s *symbol) DocumentHighlights() []protocol.DocumentHighlight {
 	// Don't highlight static symbols (services, methods)
 	if _, ok := s.kind.(*static); ok {
@@ -243,7 +244,7 @@ func (s *symbol) DocumentHighlights() []protocol.DocumentHighlight {
 		for _, reference := range s.file.lsp.referenceIndex.FileReferences(key, s.file.uri) {
 			highlights = append(highlights, protocol.DocumentHighlight{
 				Range: reference.Range(),
-				Kind:  protocol.DocumentHighlightKindText,
+				Kind:  protocol.DocumentHighlightKindRead,
 			})
 		}
 	}
@@ -252,7 +253,7 @@ func (s *symbol) DocumentHighlights() []protocol.DocumentHighlight {
 	if declaration.file.uri == s.file.uri {
 		highlights = append(highlights, protocol.DocumentHighlight{
 			Range: declaration.Range(),
-			Kind:  protocol.DocumentHighlightKindText,
+			Kind:  protocol.DocumentHighlightKindWrite,
 		})
 	}
 
